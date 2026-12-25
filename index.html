@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Библиотека Вавилона — Library of Babel</title>
+  <meta name="description" content="Настоящая обратимая реализация «Библиотеки Вавилона» Борхеса для русского и английского языков на чистом JavaScript.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230e0c09'/%3E%3Crect x='4' y='6' width='5' height='20' rx='1.5' fill='%23e8e0cc' opacity='.7'/%3E%3Crect x='11' y='4' width='4' height='24' rx='1.5' fill='%23e8e0cc' opacity='.5'/%3E%3Crect x='17' y='7' width='6' height='18' rx='1.5' fill='%23c9a84c'/%3E%3Crect x='25' y='5' width='3' height='22' rx='1.5' fill='%23e8e0cc' opacity='.4'/%3E%3Cline x1='4' y1='28' x2='28' y2='28' stroke='%23c9a84c' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Source+Code+Pro:wght@300;400&family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <div id="toasts" aria-live="polite"></div>
+
+  <nav class="nav">
+    <a class="logo" href="#" aria-label="Библиотека Вавилона">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <rect x="4" y="6" width="5" height="20" rx="1.5" fill="currentColor" opacity=".7"/>
+        <rect x="11" y="4" width="4" height="24" rx="1.5" fill="currentColor" opacity=".5"/>
+        <rect x="17" y="7" width="6" height="18" rx="1.5" fill="#c9a84c" opacity=".9"/>
+        <rect x="25" y="5" width="3" height="22" rx="1.5" fill="currentColor" opacity=".4"/>
+        <line x1="4" y1="28" x2="28" y2="28" stroke="#c9a84c" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <div class="logo-t">Библиотека Вавилона</div>
+        <div class="logo-s">Рус / Eng / 0–9 / пунктуация &middot; 82 символа &middot; 3200 знаков</div>
+      </div>
+    </a>
+    <button class="btn btn-g btn-s" id="rnd-btn" type="button">Случайная страница</button>
+  </nav>
+
+  <section class="hero">
+    <h1>Библиотека<br><em>Вавилона</em></h1>
+    <p>«Библиотека существует ab aeterno. Из этой истины, чьим следствием является истина противоположная, человечество может выбрать то, что сочтёт нужным.»</p>
+  </section>
+
+  <main class="main">
+    <section class="panel" aria-label="Адрес страницы">
+      <h2 class="pt">Адрес страницы</h2>
+      <p class="ps">Библиотека содержит все возможные страницы из 3200 знаков (40 строк по 80 символов). Каждый полный адрес однозначно задаёт единственную страницу — без хранения текстов.</p>
+
+      <div class="cf cf-hex">
+        <div class="cf-head">
+          <label for="ih">Гексагон (base-36)</label>
+          <span class="hex-len" id="hex-len">1 знак</span>
+        </div>
+        <textarea id="ih" rows="2" spellcheck="false" autocomplete="off" placeholder="0–9, a–z (например: 1, borges или полный адрес)">1</textarea>
+      </div>
+
+      <div class="cgrid">
+        <div class="cf"><label for="iw">Стена (1–4)</label><input type="number" id="iw" min="1" max="4" value="1"></div>
+        <div class="cf"><label for="is">Полка (1–5)</label><input type="number" id="is" min="1" max="5" value="1"></div>
+        <div class="cf"><label for="iv">Том (1–32)</label><input type="number" id="iv" min="1" max="32" value="1"></div>
+        <div class="cf"><label for="ip">Страница (1–410)</label><input type="number" id="ip" min="1" max="410" value="1"></div>
+      </div>
+
+      <div class="brow">
+        <button class="btn btn-p" id="go-btn" type="button">Открыть страницу</button>
+        <button class="btn btn-g" id="rnd-c-btn" type="button">Случайный адрес</button>
+        <button class="btn btn-g" id="cp-addr-btn" type="button">Скопировать адрес</button>
+        <button class="btn btn-g" id="cp-link-btn" type="button">Скопировать ссылку</button>
+      </div>
+    </section>
+
+    <section class="pdisp" id="psec" aria-label="Текст страницы">
+      <div class="phdr">
+        <div class="padr" id="padr"><span>Гекс &mdash;</span> &middot; <span>Стена &mdash;</span> &middot; <span>Полка &mdash;</span> &middot; <span>Том &mdash;</span> &middot; <span>Стр. &mdash;</span></div>
+        <div class="pact">
+          <button class="ibtn" id="cp-txt-btn" type="button" title="Скопировать текст" aria-label="Скопировать текст">&#128203;</button>
+          <button class="ibtn" id="dl-btn" type="button" title="Скачать .txt" aria-label="Скачать .txt">&#128190;</button>
+        </div>
+      </div>
+      <div class="ptwrap">
+        <div class="pempty" id="pempty">
+          <svg width="48" height="48" viewBox="0 0 48 48" fill="currentColor" aria-hidden="true">
+            <rect x="8" y="6" width="8" height="36" rx="2"/>
+            <rect x="18" y="4" width="6" height="40" rx="2" opacity=".7"/>
+            <rect x="26" y="8" width="10" height="32" rx="2" opacity=".5"/>
+            <rect x="38" y="6" width="4" height="36" rx="2" opacity=".3"/>
+          </svg>
+          <span>Введите координаты и нажмите «Открыть страницу»</span>
+        </div>
+        <pre class="ptext" id="ptext" style="display:none" aria-live="polite"></pre>
+      </div>
+      <div class="pftr">
+        <div class="pstat" id="pstat">3200 знаков &middot; 82 символа алфавита</div>
+        <div class="pnav">
+          <button class="btn btn-g btn-s" id="prev-btn" type="button">&larr; Предыдущая</button>
+          <div class="pcnt" id="pcnt">&mdash; / 410</div>
+          <button class="btn btn-g btn-s" id="next-btn" type="button">Следующая &rarr;</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Поиск текста">
+      <h2 class="pt">Найти текст в библиотеке</h2>
+      <p class="ps ps-sm">Любой текст на русском или английском (с цифрами и пунктуацией) действительно находится по вычисленному адресу. Скопируйте ссылку или перезагрузите страницу — текст будет восстановлен из адреса.</p>
+
+      <div class="mode-toggle" role="group" aria-label="Режим поиска">
+        <button class="mode-btn active" type="button" data-mode="noise" aria-pressed="true">Со случайным шумом</button>
+        <button class="mode-btn" type="button" data-mode="spaces" aria-pressed="false">Только текст (с пробелами)</button>
+      </div>
+
+      <div class="srow">
+        <div class="siw">
+          <input type="text" class="sinp" id="sinp" placeholder="Например: привет, вавилон! / hello world! / 3.14159" maxlength="3200">
+        </div>
+        <button class="btn btn-p" id="s-btn" type="button">Найти</button>
+      </div>
+
+      <div class="sres" id="sres" role="status">
+        <div class="sres-line">Адрес: <span class="addr" id="saddr"></span></div>
+        <button class="btn btn-g btn-s" id="s-cp-link-btn" type="button">Скопировать ссылку</button>
+      </div>
+      <div class="swarn" id="swarn">Текст содержит только символы вне алфавита. Используйте кириллицу, латиницу, цифры или знаки пунктуации <code>.,!?;:-—()"'</code>.</div>
+    </section>
+
+    <section class="acc" aria-label="Справка">
+      <div class="ai">
+        <button class="ah" type="button" aria-expanded="false" aria-controls="a1" data-t="a1">
+          <span>Алфавит и параметры</span>
+          <span class="aa" aria-hidden="true">&#8250;</span>
+        </button>
+        <div class="ab" id="a1">
+          <div class="ab-inner">
+            <div class="ac">
+              <p><strong>82 символа:</strong> пробел (1) + буквы русского алфавита от <code>а</code> до <code>я</code> включая <code>ё</code> (33) + латинские буквы <code>a–z</code> (26) + цифры <code>0–9</code> (10) + 12 знаков пунктуации: <code>.,!?;:-—()"'</code>.</p>
+              <p><strong>Каноническая структура:</strong> Гексагон (base-36, до ~3936 знаков) &rarr; Стена (1–4) &rarr; Полка (1–5) &rarr; Том (1–32) &rarr; Страница (1–410). Каждая страница состоит из 40 строк по 80 символов.</p>
+              <p><strong>Полный объём:</strong> <code>82^3200</code> уникальных страниц (около 10<sup>6124</sup>).</p>
+              <p><strong>Клавиши:</strong> &larr; и &rarr; для листания страниц (включая переход между томами, полками и стенами). <code>Enter</code> в полях координат открывает страницу (в поле гексагона — <code>Shift+Enter</code> для переноса строки).</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ai">
+        <button class="ah" type="button" aria-expanded="false" aria-controls="a2" data-t="a2">
+          <span>Как работает алгоритм</span>
+          <span class="aa" aria-hidden="true">&#8250;</span>
+        </button>
+        <div class="ab" id="a2">
+          <div class="ab-inner">
+            <div class="ac">
+              <p>В отличие от псевдо-генераторов, эта библиотека <strong>действительно обратима</strong> — тексты нигде не сохраняются, но между адресом и страницей существует строгая математическая биекция:</p>
+              <ol>
+                <li>Номер <strong>гексагона</strong> (произвольное число в системе счисления base-36) переводится с помощью <code>BigInt</code> в массив из 3200 цифр по основанию 82.</li>
+                <li>Цифры проходят через <strong>6-раундовую сеть Фейстеля</strong> по модулю 82, использующую координаты <code>(стена, полка, том, страница)</code> в качестве ключа.</li>
+                <li>Результат отображается в 82-символьный алфавит. Даже короткие адреса вроде <code>1</code> или <code>borges</code> выглядят как равномерный случайный текст.</li>
+              </ol>
+              <p><strong>Поиск:</strong> алгоритм помещает вашу фразу на страницу (в окружении случайного шума или среди пробелов), применяет <strong>обратные 6 раундов Фейстеля</strong> и переводит результат обратно в base-36 гексагон. После этого страница отображается повторным прямым вызовом <code>getPage(адрес)</code> — та же фраза гарантированно откроется по этому адресу в любом браузере и на любом устройстве.</p>
+              <p><strong>Почему гексагон такой длинный?</strong> По теории информации невозможно закодировать <code>82^3200</code> уникальных страниц в короткое число. Длинный base-36 адрес (~3936 знаков) — математически минимальная цена настоящей Библиотеки Вавилона.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ai">
+        <button class="ah" type="button" aria-expanded="false" aria-controls="a3" data-t="a3">
+          <span>О «Библиотеке Вавилона» Борхеса</span>
+          <span class="aa" aria-hidden="true">&#8250;</span>
+        </button>
+        <div class="ab" id="a3">
+          <div class="ab-inner">
+            <div class="ac">
+              <p>Рассказ Хорхе Луиса Борхеса (1941) описывает вселенную в виде бесконечной череды шестиугольных залов (гексагонов), в каждом из которых четыре стены заняты книжными полками (5 полок &times; 32 тома &times; 410 страниц), содержащими все возможные комбинации букв.</p>
+              <p>Первая известная цифровая реализация — <a href="https://libraryofbabel.info" target="_blank" rel="noopener noreferrer">libraryofbabel.info</a> Джонатана Бэзила (2015). Данный проект реализует ту же математическую идею с поддержкой кириллицы, латиницы, цифр и знаков пунктуации полностью на стороне клиента.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>«Среди книг есть и такая, которая является ключом и точным изложением всех остальных книг в библиотеке.»</p>
+    <p class="footer-author">— Хорхе Луис Борхес, «Библиотека Вавилона», 1941</p>
+  </footer>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
