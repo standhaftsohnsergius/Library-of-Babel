@@ -1157,6 +1157,264 @@ mark.hl {
   background: var(--scroll-thumb-hover);
 }
 
+/* --- Фоновая музыка Древнего Вавилона --- */
+.audio-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.45rem 0 0.1rem;
+  height: 34px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--rule);
+  background: transparent;
+  transition: border-color var(--tr), background-color var(--tr);
+}
+
+.audio-control:hover {
+  border-color: var(--rule-strong);
+}
+
+.audio-btn {
+  width: 30px;
+  height: 30px;
+  border-color: transparent;
+}
+
+.audio-btn.playing {
+  color: var(--brass);
+}
+
+.audio-bars .bar {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0.55;
+  transition: opacity var(--tr);
+}
+
+.audio-btn.playing .bar {
+  opacity: 1;
+  animation: waveBar 1.1s var(--ease) infinite alternate;
+}
+
+.audio-btn.playing .bar-2 {
+  animation-delay: 0.25s;
+}
+
+.audio-btn.playing .bar-3 {
+  animation-delay: 0.48s;
+}
+
+@keyframes waveBar {
+  from { transform: scaleY(0.45); }
+  to { transform: scaleY(1.15); }
+}
+
+.audio-vol {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 58px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--rule-strong);
+  outline: none;
+  cursor: pointer;
+}
+
+.audio-vol::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--brass);
+  border: 1px solid var(--bg);
+  cursor: pointer;
+  transition: transform 140ms var(--ease);
+}
+
+.audio-vol::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+}
+
+.audio-vol::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--brass);
+  border: 1px solid var(--bg);
+  cursor: pointer;
+}
+
+/* --- Интерактивный 3D-зал гексагона --- */
+.gallery-stage {
+  background: var(--bg-elev);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  box-shadow: var(--folio-shadow);
+  transition: border-color var(--tr);
+}
+
+.gallery-stage:fullscreen {
+  display: flex;
+  flex-direction: column;
+  border-radius: 0;
+  border: none;
+  background: #0c0a08;
+}
+
+.gallery-stage:fullscreen .gallery-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.gallery-stage:fullscreen .gallery-viewport {
+  flex: 1;
+  height: auto;
+}
+
+.gallery-top-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 1.05rem;
+  background: var(--bg-elev);
+  border-bottom: 1px solid var(--rule);
+}
+
+.gallery-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+  min-width: 0;
+}
+
+.gallery-badge {
+  font-family: var(--fm);
+  font-size: 0.74rem;
+  color: var(--brass);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.gallery-hint {
+  font-size: 0.77rem;
+  color: var(--ink-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gallery-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.gallery-tool-btn svg {
+  transition: transform 240ms var(--ease);
+}
+
+.gallery-stage.collapsed .gallery-tool-btn#gallery-toggle-btn svg {
+  transform: rotate(180deg);
+}
+
+.gallery-body {
+  position: relative;
+}
+
+.gallery-stage.collapsed .gallery-body {
+  display: none;
+}
+
+.gallery-viewport {
+  position: relative;
+  width: 100%;
+  height: clamp(320px, 46vw, 460px);
+  background: #0c0a08;
+  overflow: hidden;
+}
+
+.gallery-viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.gallery-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 2rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+.gallery-nav-hud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.75rem 0.95rem;
+  background: linear-gradient(180deg, transparent 0%, rgba(11, 10, 8, 0.76) 100%);
+  pointer-events: none;
+}
+
+.gallery-dirs,
+.gallery-walls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  pointer-events: auto;
+}
+
+.hud-btn,
+.hud-wall {
+  padding: 0.38rem 0.72rem;
+  border-radius: var(--r-sm);
+  font-family: var(--fu);
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: hsl(42, 34%, 89%);
+  background: rgba(16, 13, 10, 0.68);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid hsla(40, 40%, 62%, 0.25);
+  transition: background-color var(--tr), border-color var(--tr), color var(--tr);
+}
+
+.hud-btn:hover,
+.hud-wall:hover {
+  background: rgba(34, 28, 20, 0.88);
+  border-color: var(--brass);
+  color: var(--brass-bright);
+}
+
+.hud-wall {
+  font-family: var(--fd);
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.26rem 0.62rem;
+  min-width: 30px;
+}
+
+.hud-wall.active {
+  background: rgba(200, 164, 92, 0.22);
+  border-color: var(--brass);
+  color: #f0d084;
+}
+
 /* --- Адаптивность --- */
 @media (max-width: 780px) {
   .coords-layout {
@@ -1177,11 +1435,24 @@ mark.hl {
   .folio-body {
     justify-content: flex-start;
   }
+
+  .gallery-hint {
+    display: none;
+  }
 }
 
 @media (max-width: 560px) {
   .brand-name {
-    font-size: 1.08rem;
+    font-size: 1.05rem;
+  }
+
+  .audio-vol {
+    display: none;
+  }
+
+  .audio-control {
+    padding: 0;
+    border-color: var(--rule);
   }
 
   #rnd-btn span {
@@ -1237,5 +1508,14 @@ mark.hl {
 
   .sres-actions .btn {
     flex: 1;
+  }
+
+  .gallery-nav-hud {
+    justify-content: center;
+  }
+
+  .hud-btn {
+    padding: 0.34rem 0.56rem;
+    font-size: 0.72rem;
   }
 }

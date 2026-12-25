@@ -8,16 +8,32 @@ import {
   findPageForText,
   formatHexShort,
   getPage,
+  moveHex,
   normalizeHex,
   randomAddress,
   stepAddress,
 } from './babel-engine.js';
+import { createBabelAudio } from './babel-audio.js';
+import { createGallery3D } from './gallery-3d.js';
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV'];
 const DEFAULT_ADDR = { hex: 'borges', wall: 1, shelf: 1, vol: 1, page: 1 };
+const DEFAULT_HINT = 'Потяните, чтобы осмотреться · Кликните по книге или арке';
 
 const el = {
   themeBtn: document.getElementById('theme-btn'),
+  audioBtn: document.getElementById('audio-btn'),
+  audioVol: document.getElementById('audio-vol'),
+  gallerySection: document.getElementById('gallery-section'),
+  galleryViewport: document.getElementById('gallery-viewport'),
+  galleryBadge: document.getElementById('gallery-hall-badge'),
+  galleryHover: document.getElementById('gallery-hover-info'),
+  galleryToggleBtn: document.getElementById('gallery-toggle-btn'),
+  galleryFsBtn: document.getElementById('gallery-fs-btn'),
+  navNorth: document.getElementById('nav-north'),
+  navSouth: document.getElementById('nav-south'),
+  navUp: document.getElementById('nav-up'),
+  navDown: document.getElementById('nav-down'),
   tabSearch: document.getElementById('tab-search'),
   tabCoords: document.getElementById('tab-coords'),
   panelSearch: document.getElementById('panel-search'),
@@ -59,6 +75,16 @@ let currentAddr = clampAddress(DEFAULT_ADDR);
 let currentText = '';
 let currentHl = { pos: -1, len: 0 };
 let searchMode = 'noise';
+
+let savedVol = 0.55;
+try {
+  const raw = Number.parseFloat(localStorage.getItem('babel-audio-vol'));
+  if (Number.isFinite(raw)) savedVol = Math.max(0, Math.min(1, raw));
+} catch {
+  // ignore storage errors
+}
+const audio = createBabelAudio({ volume: savedVol });
+let gallery = null;
 
 function esc(str) {
   return str
@@ -113,6 +139,7 @@ function applyTheme(theme) {
   const label = next === 'dark' ? 'Включить светлую тему «Пергамент»' : 'Включить тёмную тему «Полуночный зал»';
   el.themeBtn.title = label;
   el.themeBtn.setAttribute('aria-label', label);
+  gallery?.setTheme(next);
   try {
     localStorage.setItem('babel-theme', next);
   } catch {
@@ -324,11 +351,39 @@ function showPage(addr, rawText, { hlPos = -1, hlLen = 0, syncHash = true, anima
   }
 }
 
+function updateGalleryHud(addr) {
+  const shortHex = formatHexShort(addr.hex, 7);
+  el.galleryBadge.textContent = `Зал: ${shortHex} · Стена ${ROMAN[addr.wall]}`;
+  el.galleryBadge.title = `Гексагон: ${addr.hex}`;
+  document.querySelectorAll('.hud-wall').forEach((btn) => {
+    btn.classList.toggle('active', Number.parseInt(btn.dataset.lookWall, 10) === addr.wall);
+  });
+}
+
 function openAddress(addr, options = {}) {
   const a = clampAddress(addr);
   setCoordsToInputs(a);
   const text = getPage(a);
   showPage(a, text, options);
+  updateGalleryHud(a);
+  if (!options.skipGallery) {
+    gallery?.focusAddress(a, { animate: options.animate !== false });
+  }
+}
+
+function navigateHall(direction) {
+  const nextHex = moveHex(currentAddr.hex, direction);
+  const nextAddr = { ...currentAddr, hex: nextHex };
+  audio.playHallGlide(direction);
+
+  if (gallery) {
+    const started = gallery.flyToDirection(direction, nextHex, () => {
+      openAddress(nextAddr, { skipGallery: true, animate: true });
+    });
+    if (!started) return;
+  } else {
+    openAddress(nextAddr, { skipGallery: true, animate: true });
+  }
 }
 
 function scrollToPage() {
@@ -366,6 +421,9 @@ function runSearch() {
   const reconstructed = getPage(result);
   setCoordsToInputs(result);
   showPage(result, reconstructed, { hlPos: result.pos, hlLen: result.len });
+  updateGalleryHud(result);
+  audio.playHallGlide('north');
+  gallery?.flyToSearchTarget(result);
 
   const shortHex = formatHexShort(result.hex, 8);
   el.saddr.textContent =
@@ -375,11 +433,11 @@ function runSearch() {
   el.sres.dataset.shareUrl = buildShareUrl(result, result.pos, result.len);
   el.sres.classList.add('vis');
 
-  scrollToPage();
-  setTimeout(() => {
-    const mark = el.ptext.querySelector('mark.hl');
-    if (mark) mark.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, 420);
+  if (el.gallerySection && !el.gallerySection.classList.contains('collapsed')) {
+    el.gallerySection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } else {
+    scrollToPage();
+  }
 }
 
 // --- Обработчики событий ---
@@ -393,6 +451,7 @@ el.goBtn.addEventListener('click', () => {
     next.shelf === currentAddr.shelf &&
     next.vol === currentAddr.vol &&
     next.page === currentAddr.page;
+  audio.playPageWhisper();
   openAddress(next, sameAddr ? { hlPos: currentHl.pos, hlLen: currentHl.len } : {});
   scrollToPage();
 });
@@ -414,7 +473,10 @@ el.hex.addEventListener('keydown', (e) => {
 });
 
 el.rndBtn.addEventListener('click', () => {
-  openAddress(randomAddress({ hexLength: 16 }));
+  const addr = randomAddress({ hexLength: 16 });
+  audio.playHallGlide('north');
+  openAddress(addr);
+  gallery?.flyToSearchTarget(addr);
   scrollToPage();
 });
 
@@ -423,10 +485,12 @@ el.rndCBtn.addEventListener('click', () => {
 });
 
 el.prevBtn.addEventListener('click', () => {
+  audio.playPageWhisper();
   openAddress(stepAddress(currentAddr, -1));
 });
 
 el.nextBtn.addEventListener('click', () => {
+  audio.playPageWhisper();
   openAddress(stepAddress(currentAddr, 1));
 });
 
@@ -554,9 +618,92 @@ function applyHashFromUrl() {
 
 window.addEventListener('hashchange', applyHashFromUrl);
 
+// --- Управление фоновой музыкой Древнего Вавилона ---
+el.audioVol.value = String(savedVol);
+el.audioVol.addEventListener('input', () => {
+  const v = Number.parseFloat(el.audioVol.value);
+  audio.setVolume(v);
+  try {
+    localStorage.setItem('babel-audio-vol', String(v));
+  } catch {
+    // ignore storage errors
+  }
+});
+
+el.audioBtn.addEventListener('click', async () => {
+  try {
+    const playing = await audio.toggle();
+    el.audioBtn.classList.toggle('playing', playing);
+    el.audioBtn.setAttribute('aria-pressed', String(playing));
+    const label = playing ? 'Выключить музыку Древнего Вавилона' : 'Включить фоновую музыку Древнего Вавилона';
+    el.audioBtn.setAttribute('aria-label', label);
+    el.audioBtn.title = label;
+    toast(playing ? 'Звучит эмбиент Древнего Вавилона' : 'Музыка приостановлена');
+  } catch {
+    toast('Аудио недоступно в этом браузере');
+  }
+});
+
+// --- Управление 3D-залом ---
+el.navNorth.addEventListener('click', () => navigateHall('north'));
+el.navSouth.addEventListener('click', () => navigateHall('south'));
+el.navUp.addEventListener('click', () => navigateHall('up'));
+el.navDown.addEventListener('click', () => navigateHall('down'));
+
+document.querySelectorAll('.hud-wall').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const w = Number.parseInt(btn.dataset.lookWall, 10) || 1;
+    gallery?.lookAtWall(w);
+    document.querySelectorAll('.hud-wall').forEach((b) => b.classList.toggle('active', b === btn));
+    el.galleryBadge.textContent = `Зал: ${formatHexShort(currentAddr.hex, 7)} · Стена ${ROMAN[w]}`;
+  });
+});
+
+el.galleryToggleBtn.addEventListener('click', () => {
+  const collapsed = el.gallerySection.classList.toggle('collapsed');
+  el.galleryToggleBtn.setAttribute('aria-expanded', String(!collapsed));
+  el.galleryToggleBtn.title = collapsed ? 'Развернуть 3D-зал' : 'Свернуть 3D-зал';
+  el.galleryToggleBtn.setAttribute('aria-label', el.galleryToggleBtn.title);
+  gallery?.setPaused(collapsed);
+  if (!collapsed) {
+    setTimeout(() => gallery?.resize(), 30);
+  }
+});
+
+el.galleryFsBtn.addEventListener('click', () => {
+  if (document.fullscreenElement) {
+    document.exitFullscreen?.();
+  } else if (el.gallerySection.requestFullscreen) {
+    el.gallerySection.requestFullscreen().catch(() => toast('Полный экран недоступен'));
+  }
+});
+
+document.addEventListener('fullscreenchange', () => {
+  setTimeout(() => gallery?.resize(), 50);
+});
+
 // Инициализация
-applyTheme(document.documentElement.dataset.theme || 'dark');
 initGutter();
+gallery = createGallery3D(el.galleryViewport, {
+  onSelectBook({ wall, shelf, vol }) {
+    audio.playPageWhisper();
+    openAddress({ hex: currentAddr.hex, wall, shelf, vol, page: 1 });
+    toast(`Открыт том ${vol}, полка ${shelf}, стена ${ROMAN[wall]}`);
+    scrollToPage();
+  },
+  onNavigate(direction) {
+    navigateHall(direction);
+  },
+  onHoverBook(info) {
+    if (info) {
+      el.galleryHover.textContent = `Стена ${ROMAN[info.wall]} · Полка ${info.shelf} · Том ${info.vol} — нажмите, чтобы открыть`;
+    } else {
+      el.galleryHover.textContent = DEFAULT_HINT;
+    }
+  },
+});
+
+applyTheme(document.documentElement.dataset.theme || 'dark');
 if (!applyHashFromUrl()) {
   openAddress(DEFAULT_ADDR, { syncHash: false, animate: false });
 }

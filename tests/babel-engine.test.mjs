@@ -3,12 +3,14 @@ import test from 'node:test';
 import {
   ALPHA,
   BASE,
+  FLOOR_STRIDE,
   LIMITS,
   MAX_VALUE,
   PAGE_LEN,
   findPageForText,
   formatHexShort,
   getPage,
+  moveHex,
   normalizeHex,
   randomAddress,
   stepAddress,
@@ -152,4 +154,21 @@ test('performance: getPage and findPageForText complete well under 200ms', () =>
   assert.equal(page.slice(res.pos, res.pos + res.len), res.normalized);
   assert.ok(t1 - t0 < 200, `findPageForText took ${(t1 - t0).toFixed(1)}ms`);
   assert.ok(t2 - t1 < 200, `getPage took ${(t2 - t1).toFixed(1)}ms`);
+});
+
+test('moveHex is strictly invertible across north/south, up/down, and wrap-around', () => {
+  const maxHex = (MAX_VALUE - 1n).toString(36);
+  assert.equal(FLOOR_STRIDE > 1n, true);
+  assert.equal(moveHex('borges', 'north'), 'borget');
+  assert.equal(moveHex('borget', 'south'), 'borges');
+  assert.equal(moveHex('0', 'south'), maxHex);
+  assert.equal(moveHex(maxHex, 'north'), '0');
+
+  for (const hex of ['0', 'borges', maxHex, randomAddress({ hexLength: 32 }).hex]) {
+    assert.equal(moveHex(moveHex(hex, 'north'), 'south'), normalizeHex(hex));
+    assert.equal(moveHex(moveHex(hex, 'south'), 'north'), normalizeHex(hex));
+    assert.equal(moveHex(moveHex(hex, 'up'), 'down'), normalizeHex(hex));
+    assert.equal(moveHex(moveHex(hex, 'down'), 'up'), normalizeHex(hex));
+    assert.notEqual(moveHex(hex, 'up'), normalizeHex(hex));
+  }
 });

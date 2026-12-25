@@ -37,6 +37,16 @@
     </a>
 
     <div class="nav-actions">
+      <div class="audio-control" role="group" aria-label="Фоновая музыка Древнего Вавилона">
+        <button class="icon-btn audio-btn" id="audio-btn" type="button" aria-pressed="false" title="Музыка Древнего Вавилона" aria-label="Включить фоновую музыку Древнего Вавилона">
+          <svg class="audio-bars" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect class="bar bar-1" x="2.5" y="6" width="2" height="4" rx="1" fill="currentColor"/>
+            <rect class="bar bar-2" x="7" y="3.5" width="2" height="9" rx="1" fill="currentColor"/>
+            <rect class="bar bar-3" x="11.5" y="5" width="2" height="6" rx="1" fill="currentColor"/>
+          </svg>
+        </button>
+        <input class="audio-vol" id="audio-vol" type="range" min="0" max="1" step="0.05" value="0.55" aria-label="Громкость музыки" title="Громкость музыки">
+      </div>
       <button class="btn btn-quiet btn-sm" id="rnd-btn" type="button">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <path d="M2 4.5h2.2c1.2 0 1.8.6 2.6 1.8l2.4 3.4c.8 1.2 1.4 1.8 2.6 1.8H14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -193,6 +203,46 @@
               <button class="btn btn-quiet" id="cp-addr-btn" type="button">Скопировать адрес</button>
               <button class="btn btn-quiet" id="cp-link-btn" type="button">Скопировать ссылку</button>
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="gallery-stage" id="gallery-section" aria-label="Интерактивный 3D-зал гексагона">
+      <div class="gallery-top-hud">
+        <div class="gallery-status">
+          <span class="gallery-badge" id="gallery-hall-badge">Зал: borges · Стена I</span>
+          <span class="gallery-hint" id="gallery-hover-info">Потяните, чтобы осмотреться · Кликните по книге или арке</span>
+        </div>
+        <div class="gallery-tools">
+          <button class="icon-btn gallery-tool-btn" id="gallery-toggle-btn" type="button" aria-expanded="true" title="Свернуть 3D-зал" aria-label="Свернуть 3D-зал">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3.5 10 8 5.5 12.5 10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button class="icon-btn gallery-tool-btn" id="gallery-fs-btn" type="button" title="Полный экран" aria-label="Открыть 3D-зал на весь экран">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="gallery-body" id="gallery-body">
+        <div class="gallery-viewport" id="gallery-viewport"></div>
+
+        <div class="gallery-nav-hud" aria-label="Перемещение между залами и обзор стен">
+          <div class="gallery-dirs">
+            <button class="hud-btn" id="nav-north" type="button" title="Лететь в северный зал (hex + 1)">↑ Север</button>
+            <button class="hud-btn" id="nav-south" type="button" title="Лететь в южный зал (hex − 1)">↓ Юг</button>
+            <button class="hud-btn" id="nav-up" type="button" title="Подняться на этаж выше">⇪ Выше</button>
+            <button class="hud-btn" id="nav-down" type="button" title="Спуститься на этаж ниже">⇩ Ниже</button>
+          </div>
+          <div class="gallery-walls" role="group" aria-label="Быстрый поворот к стене">
+            <button class="hud-wall active" type="button" data-look-wall="1" title="Повернуться к стене I">I</button>
+            <button class="hud-wall" type="button" data-look-wall="2" title="Повернуться к стене II">II</button>
+            <button class="hud-wall" type="button" data-look-wall="3" title="Повернуться к стене III">III</button>
+            <button class="hud-wall" type="button" data-look-wall="4" title="Повернуться к стене IV">IV</button>
           </div>
         </div>
       </div>

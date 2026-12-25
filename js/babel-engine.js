@@ -419,3 +419,19 @@ export function formatHexShort(hex, edge = 8) {
   if (norm.length <= edge * 2 + 3) return norm;
   return `${norm.slice(0, edge)}…${norm.slice(-edge)}`;
 }
+
+export const FLOOR_STRIDE = 1000003n;
+
+export function moveHex(hexStr, direction) {
+  let delta = 0n;
+  if (direction === 'north') delta = 1n;
+  else if (direction === 'south') delta = -1n;
+  else if (direction === 'up') delta = FLOOR_STRIDE;
+  else if (direction === 'down') delta = -FLOOR_STRIDE;
+  else return normalizeHex(hexStr);
+
+  const cur = hexToBigInt(hexStr);
+  let next = (cur + delta) % MAX_VALUE;
+  if (next < 0n) next += MAX_VALUE;
+  return bigIntToHex(next);
+}
