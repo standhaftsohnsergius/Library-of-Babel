@@ -713,11 +713,16 @@ export function createGallery3D(containerEl, callbacks = {}) {
   }
 
   const dom = renderer.domElement;
+  let dragButton = 0;
   dom.style.cursor = 'grab';
   dom.style.touchAction = 'pan-y';
 
+  dom.addEventListener('contextmenu', (e) => e.preventDefault());
+
   dom.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
     isDragging = true;
+    dragButton = e.button;
     dragStartX = e.clientX;
     dragStartY = e.clientY;
     dragLastX = e.clientX;
@@ -734,8 +739,9 @@ export function createGallery3D(containerEl, callbacks = {}) {
       dragLastX = e.clientX;
       dragLastY = e.clientY;
       dragMoved += Math.abs(dx) + Math.abs(dy);
-      targetYaw += dx * 0.0052;
-      targetPitch = Math.max(-0.38, Math.min(0.42, targetPitch + dy * 0.0038));
+      // Камера как в WoW / Ведьмаке: мышь вправо -> взгляд вправо, вверх -> вверх
+      targetYaw -= dx * 0.0046;
+      targetPitch = Math.max(-0.55, Math.min(0.62, targetPitch - dy * 0.0038));
       return;
     }
     updateHover(e);
@@ -747,8 +753,8 @@ export function createGallery3D(containerEl, callbacks = {}) {
     dom.style.cursor = 'grab';
     dom.releasePointerCapture?.(e.pointerId);
 
-    // Если это клик (а не перетаскивание) — проверяем попадание в книгу или арку
-    if (dragMoved < 7 && !flight) {
+    // Если это клик ЛКМ (а не перетаскивание или ПКМ) — проверяем попадание в книгу или арку
+    if (dragButton === 0 && dragMoved < 7 && !flight) {
       setPointerFromEvent(e);
       raycaster.setFromCamera(pointer, camera);
       const bookHits = raycaster.intersectObject(bookMesh, false);
@@ -767,6 +773,12 @@ export function createGallery3D(containerEl, callbacks = {}) {
         onNavigate?.(portalHits[0].object.userData.portal);
       }
     }
+  });
+
+  dom.addEventListener('pointercancel', (e) => {
+    isDragging = false;
+    dom.style.cursor = 'grab';
+    dom.releasePointerCapture?.(e.pointerId);
   });
 
   dom.addEventListener('pointerleave', () => {
@@ -1141,8 +1153,8 @@ export function createGallery3D(containerEl, callbacks = {}) {
         targetYaw += turnInput * TURN_SPEED * moveDt;
       }
 
-      // Мягкая инерция вращения камеры
-      const damp = 1 - Math.exp(-8.5 * dt);
+      // Отзывчивая камера при вращении мышью (как в играх) и мягкое затухание после отпускания
+      const damp = 1 - Math.exp(-(isDragging ? 24 : 9.5) * dt);
       camYaw += (targetYaw - camYaw) * damp;
       camPitch += (targetPitch - camPitch) * damp;
 
