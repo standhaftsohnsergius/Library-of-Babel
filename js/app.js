@@ -2,6 +2,7 @@ import {
   BASE,
   CHARS_PER_LINE,
   LIMITS,
+  LINES_PER_PAGE,
   PAGE_LEN,
   clampAddress,
   findPageForText,
@@ -12,9 +13,18 @@ import {
   stepAddress,
 } from './babel-engine.js';
 
+const ROMAN = ['', 'I', 'II', 'III', 'IV'];
+const DEFAULT_ADDR = { hex: 'borges', wall: 1, shelf: 1, vol: 1, page: 1 };
+
 const el = {
+  themeBtn: document.getElementById('theme-btn'),
+  tabSearch: document.getElementById('tab-search'),
+  tabCoords: document.getElementById('tab-coords'),
+  panelSearch: document.getElementById('panel-search'),
+  panelCoords: document.getElementById('panel-coords'),
   hex: document.getElementById('ih'),
   hexLen: document.getElementById('hex-len'),
+  hexCaption: document.getElementById('hex-caption'),
   wall: document.getElementById('iw'),
   shelf: document.getElementById('is'),
   vol: document.getElementById('iv'),
@@ -24,13 +34,14 @@ const el = {
   rndCBtn: document.getElementById('rnd-c-btn'),
   cpAddrBtn: document.getElementById('cp-addr-btn'),
   cpLinkBtn: document.getElementById('cp-link-btn'),
+  folioLinkBtn: document.getElementById('folio-link-btn'),
   cpTxtBtn: document.getElementById('cp-txt-btn'),
   dlBtn: document.getElementById('dl-btn'),
   prevBtn: document.getElementById('prev-btn'),
   nextBtn: document.getElementById('next-btn'),
   psec: document.getElementById('psec'),
   padr: document.getElementById('padr'),
-  pempty: document.getElementById('pempty'),
+  gutter: document.getElementById('folio-gutter'),
   ptext: document.getElementById('ptext'),
   pstat: document.getElementById('pstat'),
   pcnt: document.getElementById('pcnt'),
@@ -38,13 +49,15 @@ const el = {
   sBtn: document.getElementById('s-btn'),
   sres: document.getElementById('sres'),
   saddr: document.getElementById('saddr'),
+  sEditAddrBtn: document.getElementById('s-edit-addr-btn'),
   sCpLinkBtn: document.getElementById('s-cp-link-btn'),
   swarn: document.getElementById('swarn'),
   toasts: document.getElementById('toasts'),
 };
 
-let currentAddr = clampAddress({ hex: '1', wall: 1, shelf: 1, vol: 1, page: 1 });
+let currentAddr = clampAddress(DEFAULT_ADDR);
 let currentText = '';
+let currentHl = { pos: -1, len: 0 };
 let searchMode = 'noise';
 
 function esc(str) {
@@ -67,7 +80,7 @@ function toast(msg) {
   node.className = 'toast';
   node.textContent = msg;
   el.toasts.appendChild(node);
-  setTimeout(() => node.remove(), 2800);
+  setTimeout(() => node.remove(), 2600);
 }
 
 function copyText(text, successMsg) {
@@ -80,6 +93,97 @@ function copyText(text, successMsg) {
     .catch(() => toast('Не удалось скопировать'));
 }
 
+// --- Линейка номеров строк для фолианта ---
+function initGutter() {
+  const rows = [];
+  for (let i = 1; i <= LINES_PER_PAGE; i++) {
+    if (i === 1 || i % 10 === 0) {
+      rows.push(String(i).padStart(2, '0'));
+    } else {
+      rows.push(' ');
+    }
+  }
+  el.gutter.textContent = rows.join('\n');
+}
+
+// --- Переключение темы ---
+function applyTheme(theme) {
+  const next = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  const label = next === 'dark' ? 'Включить светлую тему «Пергамент»' : 'Включить тёмную тему «Полуночный зал»';
+  el.themeBtn.title = label;
+  el.themeBtn.setAttribute('aria-label', label);
+  try {
+    localStorage.setItem('babel-theme', next);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+el.themeBtn.addEventListener('click', () => {
+  const cur = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  applyTheme(cur === 'dark' ? 'light' : 'dark');
+});
+
+// --- Переключение вкладок ---
+function setActiveTab(tabName, { focus = false } = {}) {
+  const isCoords = tabName === 'coords';
+  el.tabSearch.classList.toggle('active', !isCoords);
+  el.tabSearch.setAttribute('aria-selected', String(!isCoords));
+  el.tabSearch.tabIndex = isCoords ? -1 : 0;
+  el.panelSearch.hidden = isCoords;
+
+  el.tabCoords.classList.toggle('active', isCoords);
+  el.tabCoords.setAttribute('aria-selected', String(isCoords));
+  el.tabCoords.tabIndex = isCoords ? 0 : -1;
+  el.panelCoords.hidden = !isCoords;
+
+  if (focus) {
+    (isCoords ? el.tabCoords : el.tabSearch).focus();
+  }
+}
+
+el.tabSearch.addEventListener('click', () => setActiveTab('search'));
+el.tabCoords.addEventListener('click', () => setActiveTab('coords'));
+
+[el.tabSearch, el.tabCoords].forEach((tab) => {
+  tab.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setActiveTab(tab === el.tabSearch ? 'coords' : 'search', { focus: true });
+    }
+  });
+});
+
+// --- Синхронизация схемы гексагона ---
+function syncHexMap(wallNum) {
+  const w = Math.max(1, Math.min(LIMITS.walls, Number.parseInt(wallNum, 10) || 1));
+  document.querySelectorAll('.hex-wall').forEach((node) => {
+    const active = Number.parseInt(node.dataset.wall, 10) === w;
+    node.classList.toggle('active', active);
+    node.setAttribute('aria-pressed', String(active));
+  });
+  el.hexCaption.textContent = `Выбрана стена ${ROMAN[w]} · 5 полок × 32 тома × 410 стр.`;
+}
+
+document.querySelectorAll('.hex-wall').forEach((node) => {
+  const chooseWall = () => {
+    const w = node.dataset.wall;
+    el.wall.value = w;
+    syncHexMap(w);
+  };
+  node.addEventListener('click', chooseWall);
+  node.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      chooseWall();
+    }
+  });
+});
+
+el.wall.addEventListener('input', () => syncHexMap(el.wall.value));
+
+// --- Работа с адресами и рендер страницы ---
 function updateHexLen() {
   const norm = normalizeHex(el.hex.value);
   const len = el.hex.value.trim() ? norm.length : 0;
@@ -104,6 +208,7 @@ function setCoordsToInputs(addr) {
   el.vol.value = a.vol;
   el.page.value = a.page;
   updateHexLen();
+  syncHexMap(a.wall);
 }
 
 function buildHash(addr, hlPos = -1, hlLen = 0) {
@@ -178,26 +283,33 @@ function renderPageHtml(rawText, hlPos, hlLen) {
   return lines.join('\n');
 }
 
-function showPage(addr, rawText, { hlPos = -1, hlLen = 0, syncHash = true } = {}) {
+function animatePageTurn() {
+  el.ptext.classList.remove('page-enter');
+  // Перезапуск CSS-анимации
+  void el.ptext.offsetWidth;
+  el.ptext.classList.add('page-enter');
+}
+
+function showPage(addr, rawText, { hlPos = -1, hlLen = 0, syncHash = true, animate = true } = {}) {
   currentAddr = clampAddress(addr);
   currentText = rawText;
 
   const shortHex = formatHexShort(currentAddr.hex, 8);
   el.padr.innerHTML =
-    `<span title="${esc(currentAddr.hex)}">Гекс ${esc(shortHex)}</span> &middot; ` +
-    `<span>Стена ${currentAddr.wall}</span> &middot; ` +
-    `<span>Полка ${currentAddr.shelf}</span> &middot; ` +
-    `<span>Том ${currentAddr.vol}</span> &middot; ` +
-    `<span>Стр. ${currentAddr.page}</span>`;
-
-  el.pempty.style.display = 'none';
-  el.ptext.style.display = 'block';
+    `Гекс <span>${esc(shortHex)}</span> &middot; ` +
+    `Стена <span>${currentAddr.wall}</span> &middot; ` +
+    `Полка <span>${currentAddr.shelf}</span> &middot; ` +
+    `Том <span>${currentAddr.vol}</span> &middot; ` +
+    `Стр. <span>${currentAddr.page}</span>`;
+  el.padr.title = `Гексагон: ${currentAddr.hex} — нажмите, чтобы открыть в координатах`;
 
   if (hlPos >= 0 && hlLen > 0) {
     el.ptext.innerHTML = renderPageHtml(rawText, hlPos, hlLen);
   } else {
     el.ptext.textContent = formatLines(rawText);
   }
+
+  if (animate) animatePageTurn();
 
   const spaces = (rawText.match(/ /g) || []).length;
   const nonSpace = rawText.length - spaces;
@@ -271,11 +383,17 @@ function runSearch() {
 }
 
 // --- Обработчики событий ---
-
 el.hex.addEventListener('input', updateHexLen);
 
 el.goBtn.addEventListener('click', () => {
-  openAddress(getCoordsFromInputs());
+  const next = getCoordsFromInputs();
+  const sameAddr =
+    next.hex === currentAddr.hex &&
+    next.wall === currentAddr.wall &&
+    next.shelf === currentAddr.shelf &&
+    next.vol === currentAddr.vol &&
+    next.page === currentAddr.page;
+  openAddress(next, sameAddr ? { hlPos: currentHl.pos, hlLen: currentHl.len } : {});
   scrollToPage();
 });
 
@@ -312,18 +430,33 @@ el.nextBtn.addEventListener('click', () => {
   openAddress(stepAddress(currentAddr, 1));
 });
 
+el.padr.addEventListener('click', () => {
+  setActiveTab('coords');
+  el.panelCoords.scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+
+el.sEditAddrBtn.addEventListener('click', () => {
+  setActiveTab('coords');
+});
+
 el.cpAddrBtn.addEventListener('click', () => {
-  copyText(formatAddressText(getCoordsFromInputs()), 'Адрес скопирован!');
+  copyText(formatAddressText(getCoordsFromInputs()), 'Адрес скопирован');
 });
 
 el.cpLinkBtn.addEventListener('click', () => {
-  const addr = getCoordsFromInputs();
-  copyText(buildShareUrl(addr), 'Ссылка на страницу скопирована!');
+  copyText(buildShareUrl(getCoordsFromInputs()), 'Ссылка скопирована');
+});
+
+el.folioLinkBtn.addEventListener('click', () => {
+  const url = el.sres.dataset.shareUrl && window.location.hash.includes('hl=')
+    ? el.sres.dataset.shareUrl
+    : buildShareUrl(currentAddr);
+  copyText(url, 'Ссылка на страницу скопирована');
 });
 
 el.sCpLinkBtn.addEventListener('click', () => {
   const url = el.sres.dataset.shareUrl || buildShareUrl(currentAddr);
-  copyText(url, 'Ссылка на найденный текст скопирована!');
+  copyText(url, 'Ссылка на фрагмент скопирована');
 });
 
 el.cpTxtBtn.addEventListener('click', () => {
@@ -331,7 +464,7 @@ el.cpTxtBtn.addEventListener('click', () => {
     toast('Сначала откройте страницу');
     return;
   }
-  copyText(formatLines(currentText), 'Текст скопирован!');
+  copyText(formatLines(currentText), 'Текст страницы скопирован');
 });
 
 el.dlBtn.addEventListener('click', () => {
@@ -348,7 +481,7 @@ el.dlBtn.addEventListener('click', () => {
   a.download = `babel_${shortHex}_w${currentAddr.wall}_s${currentAddr.shelf}_v${currentAddr.vol}_p${currentAddr.page}.txt`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast('Файл скачан');
+  toast('Файл сохранён');
 });
 
 document.querySelectorAll('.mode-btn').forEach((btn) => {
@@ -359,6 +492,13 @@ document.querySelectorAll('.mode-btn').forEach((btn) => {
       b.classList.toggle('active', isActive);
       b.setAttribute('aria-pressed', String(isActive));
     });
+  });
+});
+
+document.querySelectorAll('.chip').forEach((chip) => {
+  chip.addEventListener('click', () => {
+    el.sinp.value = chip.dataset.q || '';
+    runSearch();
   });
 });
 
@@ -394,6 +534,7 @@ document.querySelectorAll('.ah').forEach((btn) => {
 // Навигация стрелками
 document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.target.getAttribute('role') === 'tab' || e.target.classList.contains('hex-wall')) return;
   if (e.key === 'ArrowLeft') el.prevBtn.click();
   if (e.key === 'ArrowRight') el.nextBtn.click();
 });
@@ -406,11 +547,16 @@ function applyHashFromUrl() {
     hlPos: parsed.hlPos,
     hlLen: parsed.hlLen,
     syncHash: false,
+    animate: false,
   });
   return true;
 }
 
 window.addEventListener('hashchange', applyHashFromUrl);
 
-updateHexLen();
-applyHashFromUrl();
+// Инициализация
+applyTheme(document.documentElement.dataset.theme || 'dark');
+initGutter();
+if (!applyHashFromUrl()) {
+  openAddress(DEFAULT_ADDR, { syncHash: false, animate: false });
+}
