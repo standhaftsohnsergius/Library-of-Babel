@@ -782,10 +782,14 @@ export function createGallery3D(containerEl, callbacks = {}) {
     }
   });
 
-  // --- Клавиатурное перемещение (WASD / ЦФЫВ + Q/E этажи) ---
+  // --- Клавиатурное перемещение (WASD / ЦФЫВ + Q/E обзор + Shift/Ctrl этажи) ---
   const pressedKeys = new Set();
   const WALK_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD']);
+  const TURN_CODES = new Set(['KeyQ', 'KeyE']);
   const WALK_SPEED = 4.4;
+  const TURN_SPEED = 1.85;
+  let ctrlLeftDown = false;
+  let ctrlComboUsed = false;
   let velX = 0;
   let velZ = 0;
   let walkPhase = 0;
@@ -799,25 +803,50 @@ export function createGallery3D(containerEl, callbacks = {}) {
 
   function clearPressedKeys() {
     pressedKeys.clear();
+    ctrlLeftDown = false;
+    ctrlComboUsed = false;
   }
 
   function handleKeyDown(e) {
-    if (isPaused || !isVisible || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (isEditableTarget(e.target)) return;
+    if (isPaused || !isVisible || isEditableTarget(e.target)) return;
 
-    if (WALK_CODES.has(e.code)) {
-      pressedKeys.add(e.code);
+    if (e.code === 'ControlLeft') {
+      if (!e.repeat) {
+        ctrlLeftDown = true;
+        ctrlComboUsed = false;
+      }
       return;
     }
 
-    if ((e.code === 'KeyE' || e.code === 'KeyQ') && !e.repeat && !flight) {
-      onNavigate?.(e.code === 'KeyE' ? 'up' : 'down');
+    if (ctrlLeftDown) {
+      ctrlComboUsed = true;
+    }
+
+    if (e.code === 'ShiftLeft') {
+      if (!e.repeat && !flight && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        onNavigate?.('up');
+      }
+      return;
+    }
+
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    if (WALK_CODES.has(e.code) || TURN_CODES.has(e.code)) {
+      pressedKeys.add(e.code);
     }
   }
 
   function handleKeyUp(e) {
-    if (WALK_CODES.has(e.code)) {
+    if (WALK_CODES.has(e.code) || TURN_CODES.has(e.code)) {
       pressedKeys.delete(e.code);
+    }
+
+    if (e.code === 'ControlLeft') {
+      if (ctrlLeftDown && !ctrlComboUsed && !flight && !isPaused && isVisible && !isEditableTarget(e.target)) {
+        onNavigate?.('down');
+      }
+      ctrlLeftDown = false;
+      ctrlComboUsed = false;
     }
   }
 
@@ -1106,6 +1135,12 @@ export function createGallery3D(containerEl, callbacks = {}) {
         finishFlight();
       }
     } else {
+      // Поворот камеры Q/E (Й/У) как в играх
+      const turnInput = (pressedKeys.has('KeyQ') ? 1 : 0) - (pressedKeys.has('KeyE') ? 1 : 0);
+      if (turnInput !== 0) {
+        targetYaw += turnInput * TURN_SPEED * moveDt;
+      }
+
       // Мягкая инерция вращения камеры
       const damp = 1 - Math.exp(-8.5 * dt);
       camYaw += (targetYaw - camYaw) * damp;

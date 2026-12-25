@@ -18,7 +18,7 @@ import { createGallery3D } from './gallery-3d.js';
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV'];
 const DEFAULT_ADDR = { hex: 'borges', wall: 1, shelf: 1, vol: 1, page: 1 };
-const DEFAULT_HINT = 'WASD — ходьба · Мышь — обзор · Q/E — этажи · Клик по книге или арке';
+const DEFAULT_HINT = 'WASD — ходьба · Q/E или мышь — обзор · Shift/Ctrl — этажи';
 
 const el = {
   themeBtn: document.getElementById('theme-btn'),
