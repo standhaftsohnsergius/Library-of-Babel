@@ -689,7 +689,14 @@ gallery = createGallery3D(el.galleryViewport, {
     audio.playPageWhisper();
     openAddress({ hex: currentAddr.hex, wall, shelf, vol, page: 1 });
     toast(`Открыт том ${vol}, полка ${shelf}, стена ${ROMAN[wall]}`);
-    scrollToPage();
+    el.psec.classList.remove('folio-pulse');
+    void el.psec.offsetWidth;
+    el.psec.classList.add('folio-pulse');
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.().finally(() => setTimeout(scrollToPage, 120));
+    } else {
+      scrollToPage();
+    }
   },
   onNavigate(direction) {
     navigateHall(direction);

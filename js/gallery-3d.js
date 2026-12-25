@@ -544,6 +544,7 @@ export function createGallery3D(containerEl, callbacks = {}) {
   const bookGeo = new THREE.BoxGeometry(0.145, 0.72, 0.34);
   const bookMesh = new THREE.InstancedMesh(bookGeo, bookMat, TOTAL_BOOKS);
   bookMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  bookMesh.frustumCulled = false;
   mainHall.add(bookMesh);
 
   // Массивы данных для книг
@@ -609,6 +610,7 @@ export function createGallery3D(containerEl, callbacks = {}) {
       updateBookInstanceMatrix(i, bookPullCurrent[i]);
     }
     bookMesh.instanceMatrix.needsUpdate = true;
+    bookMesh.computeBoundingSphere();
     if (bookMesh.instanceColor) bookMesh.instanceColor.needsUpdate = true;
   }
 
@@ -676,20 +678,28 @@ export function createGallery3D(containerEl, callbacks = {}) {
     pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
   }
 
+  const MAX_PICK_DISTANCE = 18;
+
+  function pickBookAtEvent(e) {
+    setPointerFromEvent(e);
+    camera.updateMatrixWorld();
+    raycaster.setFromCamera(pointer, camera);
+    const bookHits = raycaster.intersectObject(bookMesh, false);
+    if (bookHits.length > 0 && bookHits[0].distance < MAX_PICK_DISTANCE) {
+      return bookHits[0].instanceId;
+    }
+    return -1;
+  }
+
   function updateHover(e) {
     if (isDragging || flight) return;
-    setPointerFromEvent(e);
-    raycaster.setFromCamera(pointer, camera);
-
-    const bookHits = raycaster.intersectObject(bookMesh, false);
-    const portalHits = raycaster.intersectObjects([northPortal, southPortal], false);
-
-    let nextBook = -1;
+    const nextBook = pickBookAtEvent(e);
     let nextPortal = null;
-    if (bookHits.length > 0 && bookHits[0].distance < 10) {
-      nextBook = bookHits[0].instanceId;
-    } else if (portalHits.length > 0) {
-      nextPortal = portalHits[0].object;
+    if (nextBook < 0) {
+      const portalHits = raycaster.intersectObjects([northPortal, southPortal], false);
+      if (portalHits.length > 0 && portalHits[0].distance < MAX_PICK_DISTANCE) {
+        nextPortal = portalHits[0].object;
+      }
     }
 
     if (nextBook !== hoveredBookIdx) {
@@ -713,7 +723,10 @@ export function createGallery3D(containerEl, callbacks = {}) {
   }
 
   const dom = renderer.domElement;
+  let isPointerDown = false;
+  let didDrag = false;
   let dragButton = 0;
+  let downBookIdx = -1;
   dom.style.cursor = 'grab';
   dom.style.touchAction = 'pan-y';
 
@@ -721,62 +734,93 @@ export function createGallery3D(containerEl, callbacks = {}) {
 
   dom.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
-    isDragging = true;
+    isPointerDown = true;
+    didDrag = false;
+    isDragging = false;
     dragButton = e.button;
     dragStartX = e.clientX;
     dragStartY = e.clientY;
     dragLastX = e.clientX;
     dragLastY = e.clientY;
     dragMoved = 0;
-    dom.style.cursor = 'grabbing';
+    if (e.button === 0 && !flight) {
+      downBookIdx = pickBookAtEvent(e);
+      if (downBookIdx < 0 && hoveredBookIdx >= 0) {
+        downBookIdx = hoveredBookIdx;
+      }
+    } else {
+      downBookIdx = -1;
+    }
     dom.setPointerCapture?.(e.pointerId);
   });
 
   dom.addEventListener('pointermove', (e) => {
-    if (isDragging) {
+    if (isPointerDown) {
       const dx = e.clientX - dragLastX;
       const dy = e.clientY - dragLastY;
       dragLastX = e.clientX;
       dragLastY = e.clientY;
-      dragMoved += Math.abs(dx) + Math.abs(dy);
-      // Камера как в WoW / Ведьмаке: мышь вправо -> взгляд вправо, вверх -> вверх
-      targetYaw -= dx * 0.0046;
-      targetPitch = Math.max(-0.55, Math.min(0.62, targetPitch - dy * 0.0038));
+      const distFromStart = Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY);
+      const deadzone = dragButton === 2 ? 3 : 7;
+      if (!didDrag && distFromStart > deadzone) {
+        didDrag = true;
+        isDragging = true;
+        dom.style.cursor = 'grabbing';
+      }
+      if (isDragging) {
+        dragMoved += Math.abs(dx) + Math.abs(dy);
+        // Камера как в WoW / Ведьмаке: мышь вправо -> взгляд вправо, вверх -> вверх
+        targetYaw -= dx * 0.0046;
+        targetPitch = Math.max(-0.55, Math.min(0.62, targetPitch - dy * 0.0038));
+      }
       return;
     }
     updateHover(e);
   });
 
   dom.addEventListener('pointerup', (e) => {
-    if (!isDragging) return;
+    if (!isPointerDown) return;
+    const wasDrag = didDrag;
+    const btn = dragButton;
+    const fallbackIdx = downBookIdx;
+    isPointerDown = false;
     isDragging = false;
-    dom.style.cursor = 'grab';
+    didDrag = false;
+    downBookIdx = -1;
+    dom.style.cursor = hoveredBookIdx >= 0 || hoveredPortal ? 'pointer' : 'grab';
     dom.releasePointerCapture?.(e.pointerId);
 
-    // Если это клик ЛКМ (а не перетаскивание или ПКМ) — проверяем попадание в книгу или арку
-    if (dragButton === 0 && dragMoved < 7 && !flight) {
-      setPointerFromEvent(e);
-      raycaster.setFromCamera(pointer, camera);
-      const bookHits = raycaster.intersectObject(bookMesh, false);
-      if (bookHits.length > 0 && bookHits[0].distance < 10) {
-        const idx = bookHits[0].instanceId;
+    // Если это клик ЛКМ (не перетаскивание и не ПКМ) — открываем книгу или арку
+    if (btn === 0 && !wasDrag && !flight) {
+      let idx = pickBookAtEvent(e);
+      if (idx < 0) idx = fallbackIdx;
+      if (idx >= 0) {
         const info = indexToBook(idx);
         const prev = activeBookIdx;
         activeBookIdx = idx;
         refreshBookColor(prev);
         refreshBookColor(activeBookIdx);
+        bookPullCurrent[idx] = Math.max(bookPullCurrent[idx], 0.14);
+        updateBookInstanceMatrix(idx, bookPullCurrent[idx]);
+        bookMesh.instanceMatrix.needsUpdate = true;
         onSelectBook?.(info);
         return;
       }
+      setPointerFromEvent(e);
+      camera.updateMatrixWorld();
+      raycaster.setFromCamera(pointer, camera);
       const portalHits = raycaster.intersectObjects([northPortal, southPortal], false);
-      if (portalHits.length > 0) {
+      if (portalHits.length > 0 && portalHits[0].distance < MAX_PICK_DISTANCE) {
         onNavigate?.(portalHits[0].object.userData.portal);
       }
     }
   });
 
   dom.addEventListener('pointercancel', (e) => {
+    isPointerDown = false;
     isDragging = false;
+    didDrag = false;
+    downBookIdx = -1;
     dom.style.cursor = 'grab';
     dom.releasePointerCapture?.(e.pointerId);
   });

@@ -803,6 +803,21 @@ a {
   transition: background-color 280ms var(--ease), border-color 280ms var(--ease), box-shadow 280ms var(--ease);
 }
 
+.folio.folio-pulse {
+  animation: folioPulse 680ms var(--ease);
+}
+
+@keyframes folioPulse {
+  0% {
+    border-color: var(--brass);
+    box-shadow: var(--folio-shadow), 0 0 0 2px var(--brass-soft);
+  }
+  100% {
+    border-color: var(--rule-strong);
+    box-shadow: var(--folio-shadow);
+  }
+}
+
 /* Деликатный внутренний двойной контур, как у книжного листа */
 .folio::after {
   content: '';
