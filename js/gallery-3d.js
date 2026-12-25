@@ -214,7 +214,7 @@ function makeArchSignTexture(text) {
 export function createGallery3D(containerEl, callbacks = {}) {
   if (!containerEl) return null;
 
-  const { onSelectBook, onNavigate, onHoverBook } = callbacks;
+  const { onSelectBook, onNavigate, onWalkHall, onHoverBook } = callbacks;
 
   let renderer;
   try {
@@ -782,6 +782,54 @@ export function createGallery3D(containerEl, callbacks = {}) {
     }
   });
 
+  // --- Клавиатурное перемещение (WASD / ЦФЫВ + Q/E этажи) ---
+  const pressedKeys = new Set();
+  const WALK_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD']);
+  const WALK_SPEED = 4.4;
+  let velX = 0;
+  let velZ = 0;
+  let walkPhase = 0;
+  let walkBobOffset = 0;
+
+  function isEditableTarget(target) {
+    if (!target || !(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+  }
+
+  function clearPressedKeys() {
+    pressedKeys.clear();
+  }
+
+  function handleKeyDown(e) {
+    if (isPaused || !isVisible || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (isEditableTarget(e.target)) return;
+
+    if (WALK_CODES.has(e.code)) {
+      pressedKeys.add(e.code);
+      return;
+    }
+
+    if ((e.code === 'KeyE' || e.code === 'KeyQ') && !e.repeat && !flight) {
+      onNavigate?.(e.code === 'KeyE' ? 'up' : 'down');
+    }
+  }
+
+  function handleKeyUp(e) {
+    if (WALK_CODES.has(e.code)) {
+      pressedKeys.delete(e.code);
+    }
+  }
+
+  function handleVisibilityChange() {
+    if (document.hidden) clearPressedKeys();
+  }
+
+  window.addEventListener('keydown', handleKeyDown);
+  window.addEventListener('keyup', handleKeyUp);
+  window.addEventListener('blur', clearPressedKeys);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+
   // --- Перелёты и фокус ---
   let midpointTimer = null;
   let endTimer = null;
@@ -807,6 +855,9 @@ export function createGallery3D(containerEl, callbacks = {}) {
       f.onMidpoint?.();
     }
     camera.position.set(0, 2.35, 0);
+    velX = 0;
+    velZ = 0;
+    walkBobOffset = 0;
     camYaw = f.endYaw;
     targetYaw = camYaw;
     if (f.targetPitch !== undefined) {
@@ -819,8 +870,12 @@ export function createGallery3D(containerEl, callbacks = {}) {
 
   function startFlight(opts) {
     clearFlightTimers();
+    velX = 0;
+    velZ = 0;
+    walkBobOffset = 0;
     const f = {
       ...opts,
+      startX: camera.position.x,
       startTime: performance.now(),
       midpointDone: false,
     };
@@ -906,6 +961,12 @@ export function createGallery3D(containerEl, callbacks = {}) {
     targetPitch = 0.04;
   }
 
+  function setHexVisual(hex) {
+    if (hex && hex !== activeHex) {
+      applyBookColorsForHex(hex);
+    }
+  }
+
   function setTheme(theme) {
     if (theme === 'light') {
       baseLampIntensity = 20;
@@ -961,6 +1022,7 @@ export function createGallery3D(containerEl, callbacks = {}) {
   const io = new IntersectionObserver(
     (entries) => {
       isVisible = entries[0]?.isIntersecting ?? true;
+      if (!isVisible) clearPressedKeys();
     },
     { threshold: 0.05 }
   );
@@ -971,7 +1033,9 @@ export function createGallery3D(containerEl, callbacks = {}) {
     rafId = requestAnimationFrame(animate);
     if (isPaused || !isVisible) return;
 
-    const dt = Math.min(clock.getDelta(), 0.05);
+    const rawDt = clock.getDelta();
+    const dt = Math.min(rawDt, 0.05);
+    const moveDt = Math.min(rawDt, 0.1);
     const time = clock.elapsedTime;
 
     // Лёгкое «дыхание» свечного света
@@ -996,6 +1060,7 @@ export function createGallery3D(containerEl, callbacks = {}) {
 
       if (flight.type === 'north' || flight.type === 'south') {
         const dirSign = flight.type === 'north' ? -1 : 1;
+        camera.position.x = (flight.startX ?? 0) * (1 - e);
         camera.position.z = dirSign * e * (2 * APOTHEM);
         camera.position.y = flight.startY + Math.sin(t * Math.PI) * 0.18;
         camYaw = flight.startYaw + (flight.endYaw - flight.startYaw) * easeInOutCubic(Math.min(1, t * 1.3));
@@ -1007,6 +1072,7 @@ export function createGallery3D(containerEl, callbacks = {}) {
         }
       } else if (flight.type === 'up' || flight.type === 'down') {
         const dirSign = flight.type === 'up' ? 1 : -1;
+        camera.position.x = (flight.startX ?? 0) * (1 - e);
         camera.position.y = 2.35 + (t < 0.5 ? dirSign * e * HALL_HEIGHT : dirSign * (e - 1) * HALL_HEIGHT);
         camera.position.z = Math.sin(t * Math.PI) * 0.45;
         camYaw = flight.startYaw + (flight.endYaw - flight.startYaw) * e;
@@ -1019,12 +1085,14 @@ export function createGallery3D(containerEl, callbacks = {}) {
       } else if (flight.type === 'search') {
         if (t < 0.55) {
           const p = t / 0.55;
+          camera.position.x = (flight.startX ?? 0) * (1 - easeInOutCubic(p));
           camera.position.z = -p * (2 * APOTHEM);
           camera.position.y = 2.35 + Math.sin(p * Math.PI) * 0.35;
         } else {
           if (!flight.midpointDone) {
             flight.midpointDone = true;
             flight.onMidpoint?.();
+            camera.position.x = 0;
             camera.position.z = 0;
           }
           const p = easeInOutCubic((t - 0.55) / 0.45);
@@ -1042,6 +1110,80 @@ export function createGallery3D(containerEl, callbacks = {}) {
       const damp = 1 - Math.exp(-8.5 * dt);
       camYaw += (targetYaw - camYaw) * damp;
       camPitch += (targetPitch - camPitch) * damp;
+
+      // Свободная ходьба WASD / ЦФЫВ
+      const fwdInput = (pressedKeys.has('KeyW') ? 1 : 0) - (pressedKeys.has('KeyS') ? 1 : 0);
+      const sideInput = (pressedKeys.has('KeyD') ? 1 : 0) - (pressedKeys.has('KeyA') ? 1 : 0);
+
+      let wishX = 0;
+      let wishZ = 0;
+      if (fwdInput !== 0 || sideInput !== 0) {
+        const fwdX = -Math.sin(camYaw);
+        const fwdZ = -Math.cos(camYaw);
+        const rightX = Math.cos(camYaw);
+        const rightZ = -Math.sin(camYaw);
+        wishX = fwdX * fwdInput + rightX * sideInput;
+        wishZ = fwdZ * fwdInput + rightZ * sideInput;
+        const len = Math.hypot(wishX, wishZ) || 1;
+        wishX = (wishX / len) * WALK_SPEED;
+        wishZ = (wishZ / len) * WALK_SPEED;
+      }
+
+      const velSmooth = 1 - Math.exp(-10 * moveDt);
+      velX += (wishX - velX) * velSmooth;
+      velZ += (wishZ - velZ) * velSmooth;
+
+      const speed = Math.hypot(velX, velZ);
+      if (speed > 0.02) {
+        const prevZ = camera.position.z;
+        let nx = camera.position.x + velX * moveDt;
+        let nz = camera.position.z + velZ * moveDt;
+
+        // Коллизия с 4 книжными стенами (не даём проходить сквозь полки)
+        const maxBookDot = APOTHEM - 0.95;
+        for (let i = 0; i < WALL_DEFS.length; i++) {
+          const def = WALL_DEFS[i];
+          const dot = nx * def.nx + nz * def.nz;
+          if (dot > maxBookDot) {
+            const push = dot - maxBookDot;
+            nx -= def.nx * push;
+            nz -= def.nz * push;
+          }
+        }
+
+        // Коллизия со стойками северной/южной арок (проход шириной ~2.1 м по центру)
+        const archThreshold = APOTHEM - 0.85;
+        const archHalfWidth = 1.05;
+        if (Math.abs(nz) > archThreshold && Math.abs(nx) > archHalfWidth) {
+          if (Math.abs(prevZ) <= archThreshold) {
+            nz = Math.sign(nz) * archThreshold;
+          } else {
+            nx = Math.sign(nx) * archHalfWidth;
+          }
+        }
+
+        // Бесшовный переход через арку в соседний гексагон
+        const portalLimit = APOTHEM + 0.25;
+        if (nz < -portalLimit) {
+          nz += 2 * APOTHEM;
+          onWalkHall?.('north');
+        } else if (nz > portalLimit) {
+          nz -= 2 * APOTHEM;
+          onWalkHall?.('south');
+        }
+
+        camera.position.x = nx;
+        camera.position.z = nz;
+
+        // Лёгкое покачивание шага
+        walkPhase += speed * moveDt * 2.2;
+        walkBobOffset = Math.sin(walkPhase) * 0.04 * Math.min(1, speed / 2);
+      } else {
+        velX = 0;
+        velZ = 0;
+        walkBobOffset += (0 - walkBobOffset) * Math.min(1, moveDt * 10);
+      }
+      camera.position.y = 2.35 + walkBobOffset;
     }
 
     camera.rotation.y = camYaw;
@@ -1070,13 +1212,20 @@ export function createGallery3D(containerEl, callbacks = {}) {
     flyToSearchTarget,
     focusAddress,
     lookAtWall,
+    setHexVisual,
     setTheme,
     setPaused(val) {
       isPaused = Boolean(val);
+      if (isPaused) clearPressedKeys();
     },
     resize,
     dispose() {
       clearFlightTimers();
+      clearPressedKeys();
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', clearPressedKeys);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       cancelAnimationFrame(rafId);
       ro.disconnect();
       io.disconnect();

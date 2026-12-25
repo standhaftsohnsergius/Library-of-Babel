@@ -18,7 +18,7 @@ import { createGallery3D } from './gallery-3d.js';
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV'];
 const DEFAULT_ADDR = { hex: 'borges', wall: 1, shelf: 1, vol: 1, page: 1 };
-const DEFAULT_HINT = 'Потяните, чтобы осмотреться · Кликните по книге или арке';
+const DEFAULT_HINT = 'WASD — ходьба · Мышь — обзор · Q/E — этажи · Клик по книге или арке';
 
 const el = {
   themeBtn: document.getElementById('theme-btn'),
@@ -693,6 +693,12 @@ gallery = createGallery3D(el.galleryViewport, {
   },
   onNavigate(direction) {
     navigateHall(direction);
+  },
+  onWalkHall(direction) {
+    const nextHex = moveHex(currentAddr.hex, direction);
+    audio.playHallGlide(direction);
+    gallery?.setHexVisual(nextHex);
+    openAddress({ ...currentAddr, hex: nextHex }, { skipGallery: true, animate: true });
   },
   onHoverBook(info) {
     if (info) {
