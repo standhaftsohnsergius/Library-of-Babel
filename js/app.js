@@ -928,6 +928,68 @@ function applyHashFromUrl() {
 window.addEventListener('hashchange', applyHashFromUrl);
 
 // --- Управление фоновой музыкой Древнего Вавилона ---
+const AUDIO_ENABLED_KEY = 'babel-audio-enabled';
+let audioDesired = true;
+try {
+  if (localStorage.getItem(AUDIO_ENABLED_KEY) === '0') {
+    audioDesired = false;
+  }
+} catch {
+  // ignore storage errors
+}
+
+function syncAudioUi(playing, { armed = false } = {}) {
+  el.audioBtn.classList.toggle('playing', playing);
+  el.audioBtn.classList.toggle('armed', !playing && armed);
+  el.audioBtn.setAttribute('aria-pressed', String(playing));
+  let label = 'Включить фоновую музыку Древнего Вавилона';
+  if (playing) {
+    label = 'Выключить музыку Древнего Вавилона';
+  } else if (armed) {
+    label = 'Музыка включена по умолчанию — запустится при первом клике или нажатии';
+  }
+  el.audioBtn.setAttribute('aria-label', label);
+  el.audioBtn.title = label;
+}
+
+const UNLOCK_EVENTS = ['pointerdown', 'keydown', 'click'];
+let unlockListenersAttached = false;
+let unlockInFlight = false;
+
+function removeAudioUnlockListeners() {
+  if (!unlockListenersAttached) return;
+  unlockListenersAttached = false;
+  UNLOCK_EVENTS.forEach((evt) => {
+    window.removeEventListener(evt, unlockAudioOnGesture, { capture: true });
+  });
+}
+
+async function unlockAudioOnGesture(e) {
+  if (!audioDesired || audio.isPlaying || unlockInFlight) return;
+  if (e.target instanceof Element && e.target.closest('#audio-btn')) return;
+  unlockInFlight = true;
+  try {
+    const started = await audio.start();
+    if (started) {
+      removeAudioUnlockListeners();
+      syncAudioUi(true);
+    }
+  } catch {
+    removeAudioUnlockListeners();
+    syncAudioUi(false);
+  } finally {
+    unlockInFlight = false;
+  }
+}
+
+function attachAudioUnlockListeners() {
+  if (unlockListenersAttached || !audioDesired) return;
+  unlockListenersAttached = true;
+  UNLOCK_EVENTS.forEach((evt) => {
+    window.addEventListener(evt, unlockAudioOnGesture, { capture: true });
+  });
+}
+
 el.audioVol.value = String(savedVol);
 el.audioVol.addEventListener('input', () => {
   const v = Number.parseFloat(el.audioVol.value);
@@ -940,13 +1002,16 @@ el.audioVol.addEventListener('input', () => {
 });
 
 el.audioBtn.addEventListener('click', async () => {
+  removeAudioUnlockListeners();
   try {
     const playing = await audio.toggle();
-    el.audioBtn.classList.toggle('playing', playing);
-    el.audioBtn.setAttribute('aria-pressed', String(playing));
-    const label = playing ? 'Выключить музыку Древнего Вавилона' : 'Включить фоновую музыку Древнего Вавилона';
-    el.audioBtn.setAttribute('aria-label', label);
-    el.audioBtn.title = label;
+    audioDesired = playing;
+    try {
+      localStorage.setItem(AUDIO_ENABLED_KEY, playing ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+    syncAudioUi(playing);
     toast(playing ? 'Звучит эмбиент Древнего Вавилона' : 'Музыка приостановлена');
   } catch {
     toast('Аудио недоступно в этом браузере');
@@ -1068,4 +1133,25 @@ gallery = createGallery3D(el.galleryViewport, {
 applyTheme(document.documentElement.dataset.theme || 'dark');
 if (!applyHashFromUrl()) {
   openAddress(DEFAULT_ADDR, { syncHash: false, animate: false });
+}
+
+if (audioDesired) {
+  syncAudioUi(false, { armed: true });
+  attachAudioUnlockListeners();
+  const autoStart = typeof audio.tryAutoStart === 'function'
+    ? audio.tryAutoStart()
+    : Promise.resolve(false);
+  autoStart
+    .then((playing) => {
+      if (!audioDesired) return;
+      if (playing) {
+        removeAudioUnlockListeners();
+        syncAudioUi(true);
+      }
+    })
+    .catch(() => {
+      // remain armed until first user gesture
+    });
+} else {
+  syncAudioUi(false);
 }

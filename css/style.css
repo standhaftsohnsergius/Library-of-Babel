@@ -1239,6 +1239,10 @@ mark.hl {
   color: var(--brass);
 }
 
+.audio-btn.armed {
+  color: var(--brass);
+}
+
 .audio-bars .bar {
   transform-box: fill-box;
   transform-origin: center;

@@ -351,8 +351,12 @@ export class BabelAudio {
   async start() {
     this._ensureContext();
     if (this.ctx.state === 'suspended') {
-      await this.ctx.resume();
+      await Promise.race([
+        this.ctx.resume().catch(() => {}),
+        new Promise((resolve) => window.setTimeout(resolve, 250)),
+      ]);
     }
+    if (this.ctx.state !== 'running') return false;
     if (this._playing) return true;
     this._playing = true;
 
@@ -365,6 +369,18 @@ export class BabelAudio {
     this.lyreTimer = window.setTimeout(() => this._scheduleLyre(), 900);
     this.neyTimer = window.setTimeout(() => this._scheduleNey(), 4800);
     return true;
+  }
+
+  async tryAutoStart() {
+    this._ensureContext();
+    if (this.ctx.state === 'suspended') {
+      await Promise.race([
+        this.ctx.resume().catch(() => {}),
+        new Promise((resolve) => window.setTimeout(resolve, 120)),
+      ]);
+    }
+    if (this.ctx.state !== 'running') return false;
+    return this.start();
   }
 
   stop() {
