@@ -295,6 +295,13 @@
                 <div class="reader-sub" id="reader-sub">Гексагон borges</div>
               </div>
               <div class="reader-actions">
+                <button class="icon-btn oracle-btn" id="reader-oracle-btn" type="button" aria-pressed="false" title="Режим «Оракул» — найти случайные слова на странице" aria-label="Режим «Оракул» — найти случайные слова на странице">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M2.5 12S6.2 6.5 12 6.5 21.5 12 21.5 12 17.8 17.5 12 17.5 2.5 12 2.5 12Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                    <circle cx="12" cy="12" r="2.6" stroke="currentColor" stroke-width="1.5"/>
+                    <circle cx="12" cy="12" r="0.8" fill="currentColor"/>
+                  </svg>
+                </button>
                 <button class="icon-btn bookmark-btn" id="reader-bm-btn" type="button" aria-pressed="false" title="Добавить в закладки" aria-label="Добавить в закладки">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path d="M6.5 4.5A1.5 1.5 0 0 1 8 3h8a1.5 1.5 0 0 1 1.5 1.5v16l-5.5-3.6L6.5 20.5v-16Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
@@ -313,6 +320,7 @@
                 </button>
               </div>
             </div>
+            <div class="reader-oracle-bar" id="reader-oracle-bar" hidden></div>
             <div class="reader-body">
               <pre class="reader-text" id="reader-text"></pre>
             </div>
@@ -335,6 +343,13 @@
           <span>Гекс &mdash;</span> &middot; <span>Стена &mdash;</span> &middot; <span>Полка &mdash;</span> &middot; <span>Том &mdash;</span> &middot; <span>Стр. &mdash;</span>
         </button>
         <div class="folio-actions">
+          <button class="icon-btn oracle-btn" id="oracle-btn" type="button" aria-pressed="false" title="Режим «Оракул» — найти случайные слова на странице" aria-label="Режим «Оракул» — найти случайные слова на странице">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M2.5 12S6.2 6.5 12 6.5 21.5 12 21.5 12 17.8 17.5 12 17.5 2.5 12 2.5 12Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+              <circle cx="12" cy="12" r="2.6" stroke="currentColor" stroke-width="1.5"/>
+              <circle cx="12" cy="12" r="0.8" fill="currentColor"/>
+            </svg>
+          </button>
           <button class="icon-btn bookmark-btn" id="bookmark-btn" type="button" aria-pressed="false" title="Добавить в закладки" aria-label="Добавить страницу в закладки">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="M6.5 4.5A1.5 1.5 0 0 1 8 3h8a1.5 1.5 0 0 1 1.5 1.5v16l-5.5-3.6L6.5 20.5v-16Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
@@ -372,6 +387,17 @@
           <button class="btn btn-primary btn-sm" id="bm-save-confirm" type="button">Сохранить</button>
           <button class="btn btn-quiet btn-sm" id="bm-save-cancel" type="button">Отмена</button>
         </div>
+      </div>
+
+      <div class="oracle-bar" id="oracle-bar" hidden>
+        <div class="oracle-head">
+          <div class="oracle-meta">
+            <span class="oracle-dot" aria-hidden="true"></span>
+            <span class="oracle-summary" id="oracle-summary">Оракул · Найдено 0 слов</span>
+          </div>
+          <button class="btn btn-quiet btn-sm" id="oracle-hunt-btn" type="button" title="Проверить случайные страницы в поисках редкого слова от 4 букв">Редкая находка</button>
+        </div>
+        <div class="oracle-words" id="oracle-words"></div>
       </div>
 
       <div class="folio-body">

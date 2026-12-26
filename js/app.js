@@ -15,6 +15,7 @@ import {
 } from './babel-engine.js';
 import { createBabelAudio } from './babel-audio.js';
 import { createGallery3D } from './gallery-3d.js';
+import { findOracleWords } from './babel-oracle.js';
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV'];
 const DEFAULT_ADDR = { hex: 'borges', wall: 1, shelf: 1, vol: 1, page: 1 };
@@ -37,6 +38,8 @@ const el = {
   readerModal: document.getElementById('reader-modal'),
   readerTitle: document.getElementById('reader-title'),
   readerSub: document.getElementById('reader-sub'),
+  readerOracleBtn: document.getElementById('reader-oracle-btn'),
+  readerOracleBar: document.getElementById('reader-oracle-bar'),
   readerBmBtn: document.getElementById('reader-bm-btn'),
   readerCpBtn: document.getElementById('reader-cp-btn'),
   readerCloseBtn: document.getElementById('reader-close-btn'),
@@ -70,6 +73,11 @@ const el = {
   rndCBtn: document.getElementById('rnd-c-btn'),
   cpAddrBtn: document.getElementById('cp-addr-btn'),
   cpLinkBtn: document.getElementById('cp-link-btn'),
+  oracleBtn: document.getElementById('oracle-btn'),
+  oracleBar: document.getElementById('oracle-bar'),
+  oracleSummary: document.getElementById('oracle-summary'),
+  oracleWords: document.getElementById('oracle-words'),
+  oracleHuntBtn: document.getElementById('oracle-hunt-btn'),
   bookmarkBtn: document.getElementById('bookmark-btn'),
   readingModeBtn: document.getElementById('reading-mode-btn'),
   bmSaveBar: document.getElementById('bm-save-bar'),
@@ -103,6 +111,8 @@ let currentText = '';
 let currentHl = { pos: -1, len: 0 };
 let searchMode = 'noise';
 let readerInFullscreen = false;
+let oracleEnabled = false;
+let currentOracleMatches = [];
 
 let bookmarks = [];
 try {
@@ -154,6 +164,14 @@ function pluralChars(n) {
   if (m10 === 1 && m100 !== 11) return 'знак';
   if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'знака';
   return 'знаков';
+}
+
+function pluralWords(n) {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return 'слово';
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'слова';
+  return 'слов';
 }
 
 function toast(msg) {
@@ -346,23 +364,66 @@ function formatLines(rawText) {
   return lines.join('\n');
 }
 
-function renderPageHtml(rawText, hlPos, hlLen) {
-  const hasHl = hlPos >= 0 && hlLen > 0 && hlPos < rawText.length;
-  const hlEnd = hasHl ? Math.min(rawText.length, hlPos + hlLen) : -1;
+function renderPageHtml(rawText, { hlPos = -1, hlLen = 0, oracleMatches = [] } = {}) {
+  const spans = [];
+  if (hlPos >= 0 && hlLen > 0 && hlPos < rawText.length) {
+    spans.push({
+      start: hlPos,
+      end: Math.min(rawText.length, hlPos + hlLen),
+      cls: 'hl',
+      oidx: -1,
+      title: '',
+    });
+  }
+  for (let i = 0; i < oracleMatches.length; i++) {
+    const m = oracleMatches[i];
+    const line = Math.floor(m.start / CHARS_PER_LINE) + 1;
+    const col = (m.start % CHARS_PER_LINE) + 1;
+    spans.push({
+      start: m.start,
+      end: m.end,
+      cls: 'hl-oracle',
+      oidx: i,
+      title: `${m.word} · строка ${line}, поз. ${col}`,
+    });
+  }
+  spans.sort((a, b) => a.start - b.start);
+
   const lines = [];
+  let sIdx = 0;
 
   for (let lineStart = 0; lineStart < rawText.length; lineStart += CHARS_PER_LINE) {
     const lineEnd = Math.min(rawText.length, lineStart + CHARS_PER_LINE);
-    if (!hasHl || hlEnd <= lineStart || hlPos >= lineEnd) {
+    while (sIdx < spans.length && spans[sIdx].end <= lineStart) {
+      sIdx++;
+    }
+    if (sIdx >= spans.length || spans[sIdx].start >= lineEnd) {
       lines.push(esc(rawText.slice(lineStart, lineEnd)));
       continue;
     }
-    const segStart = Math.max(lineStart, hlPos);
-    const segEnd = Math.min(lineEnd, hlEnd);
-    const before = esc(rawText.slice(lineStart, segStart));
-    const mid = esc(rawText.slice(segStart, segEnd));
-    const after = esc(rawText.slice(segEnd, lineEnd));
-    lines.push(`${before}<mark class="hl">${mid}</mark>${after}`);
+
+    let cursor = lineStart;
+    let out = '';
+    let k = sIdx;
+    while (k < spans.length && spans[k].start < lineEnd) {
+      const sp = spans[k];
+      const segStart = Math.max(lineStart, sp.start);
+      const segEnd = Math.min(lineEnd, sp.end);
+      if (segStart > cursor) {
+        out += esc(rawText.slice(cursor, segStart));
+      }
+      const attrs = sp.oidx >= 0
+        ? ` class="${sp.cls}" data-oidx="${sp.oidx}" title="${esc(sp.title)}"`
+        : ` class="${sp.cls}"`;
+      out += `<mark${attrs}>${esc(rawText.slice(segStart, segEnd))}</mark>`;
+      cursor = segEnd;
+      if (sp.end > lineEnd) break;
+      k++;
+    }
+    if (cursor < lineEnd) {
+      out += esc(rawText.slice(cursor, lineEnd));
+    }
+    lines.push(out);
   }
 
   return lines.join('\n');
@@ -478,18 +539,139 @@ function renderBookmarks() {
     .join('');
 }
 
+function renderOracleBars() {
+  [el.oracleBtn, el.readerOracleBtn].forEach((btn) => {
+    if (!btn) return;
+    btn.classList.toggle('active', oracleEnabled);
+    btn.setAttribute('aria-pressed', String(oracleEnabled));
+  });
+
+  if (!oracleEnabled) {
+    el.oracleBar.hidden = true;
+    el.readerOracleBar.hidden = true;
+    return;
+  }
+
+  const n = currentOracleMatches.length;
+  const rareCount = currentOracleMatches.filter((m) => m.word.length >= 4).length;
+  if (n > 0) {
+    const rareNote = rareCount > 0 ? ` · редких (4+ букв): ${rareCount}` : '';
+    el.oracleSummary.textContent = `Оракул · Найдено ${n} ${pluralWords(n)}${rareNote}`;
+  } else {
+    el.oracleSummary.textContent = 'Оракул · На этой странице осмысленных слов не проявилось';
+  }
+
+  const chipsHtml = currentOracleMatches
+    .map((m, idx) => {
+      const line = Math.floor(m.start / CHARS_PER_LINE) + 1;
+      const col = (m.start % CHARS_PER_LINE) + 1;
+      const rareCls = m.word.length >= 4 ? ' rare' : '';
+      return `<button type="button" class="oracle-chip${rareCls}" data-oidx="${idx}" title="Строка ${line}, поз. ${col}">${esc(m.word)}</button>`;
+    })
+    .join('');
+
+  el.oracleWords.innerHTML = chipsHtml;
+  el.oracleBar.hidden = false;
+
+  const readerSummary = n > 0
+    ? `<span class="oracle-summary">Оракул · ${n} ${pluralWords(n)}</span>`
+    : '<span class="oracle-summary">Оракул · Слов не найдено</span>';
+  el.readerOracleBar.innerHTML = `${readerSummary}${chipsHtml}`;
+  el.readerOracleBar.hidden = false;
+}
+
+function focusOracleWord(container, idx) {
+  if (!container) return;
+  const marks = [...container.querySelectorAll(`mark.hl-oracle[data-oidx="${idx}"]`)];
+  if (marks.length === 0) return;
+  marks[0].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  marks.forEach((mark) => {
+    mark.classList.remove('oracle-focus');
+    void mark.offsetWidth;
+    mark.classList.add('oracle-focus');
+  });
+}
+
+function toggleOracle() {
+  oracleEnabled = !oracleEnabled;
+  showPage(currentAddr, currentText, {
+    hlPos: currentHl.pos,
+    hlLen: currentHl.len,
+    syncHash: false,
+    animate: false,
+  });
+  if (oracleEnabled) {
+    const n = currentOracleMatches.length;
+    toast(
+      n > 0
+        ? `Оракул включён — найдено ${n} ${pluralWords(n)}`
+        : 'Оракул включён — слов на этой странице не найдено'
+    );
+  } else {
+    toast('Оракул выключен');
+  }
+}
+
+function huntRareOracleWord() {
+  oracleEnabled = true;
+  const maxAttempts = 45;
+  let best = null;
+  let bestMaxLen = 0;
+  let bestCount = 0;
+
+  for (let i = 0; i < maxAttempts; i++) {
+    const addr = randomAddress({ hexLength: 16 });
+    const text = getPage(addr);
+    const matches = findOracleWords(text);
+    if (matches.length === 0) continue;
+    let curMax = 0;
+    for (const m of matches) {
+      if (m.word.length > curMax) curMax = m.word.length;
+    }
+    if (curMax > bestMaxLen || (curMax === bestMaxLen && matches.length > bestCount)) {
+      best = { addr, matches };
+      bestMaxLen = curMax;
+      bestCount = matches.length;
+    }
+    if (curMax >= 4) break;
+  }
+
+  if (!best) {
+    renderOracleBars();
+    toast('На проверенных страницах редких слов не встретилось — попробуйте ещё раз');
+    return;
+  }
+
+  const longest = best.matches.reduce((a, b) => (b.word.length > a.word.length ? b : a));
+  const rest = best.matches.length - 1;
+  audio.playHallGlide('north');
+  openAddress(best.addr);
+  gallery?.flyToSearchTarget(best.addr);
+  scrollToPage();
+  toast(
+    rest > 0
+      ? `Оракул нашёл «${longest.word}» и ещё ${rest} ${pluralWords(rest)}`
+      : `Оракул нашёл слово «${longest.word}»`
+  );
+}
+
 function syncReaderModal() {
   if (!el.readerModal) return;
   el.readerTitle.textContent =
     `Том ${toRoman(currentAddr.vol)} · Полка ${currentAddr.shelf} · Стена ${ROMAN[currentAddr.wall]} · Стр. ${currentAddr.page} из ${LIMITS.pages}`;
   el.readerSub.textContent = `Гексагон ${formatHexShort(currentAddr.hex, 28)}`;
-  if (currentHl.pos >= 0 && currentHl.len > 0) {
-    el.readerText.innerHTML = renderPageHtml(currentText, currentHl.pos, currentHl.len);
+  if (currentHl.pos >= 0 && currentHl.len > 0 || currentOracleMatches.length > 0) {
+    el.readerText.innerHTML = renderPageHtml(currentText, {
+      hlPos: currentHl.pos,
+      hlLen: currentHl.len,
+      oracleMatches: currentOracleMatches,
+    });
   } else {
     el.readerText.textContent = formatLines(currentText);
   }
   el.readerPcnt.textContent = `${currentAddr.page} / ${LIMITS.pages}`;
   syncBookmarkButtons();
+  renderOracleBars();
 }
 
 function openReaderModal({ inFullscreen = false } = {}) {
@@ -522,6 +704,15 @@ function showPage(addr, rawText, { hlPos = -1, hlLen = 0, syncHash = true, anima
   currentText = rawText;
   currentHl = hlPos >= 0 && hlLen > 0 ? { pos: hlPos, len: hlLen } : { pos: -1, len: 0 };
 
+  if (oracleEnabled) {
+    const excludeRange = currentHl.len > 0
+      ? { start: currentHl.pos, end: currentHl.pos + currentHl.len }
+      : null;
+    currentOracleMatches = findOracleWords(rawText, { excludeRange });
+  } else {
+    currentOracleMatches = [];
+  }
+
   const shortHex = formatHexShort(currentAddr.hex, 8);
   el.padr.innerHTML =
     `Гекс <span>${esc(shortHex)}</span> &middot; ` +
@@ -532,8 +723,12 @@ function showPage(addr, rawText, { hlPos = -1, hlLen = 0, syncHash = true, anima
   el.padr.title = `Гексагон: ${currentAddr.hex} — нажмите, чтобы открыть в координатах`;
   el.folioRunning.textContent = `ТОМ ${toRoman(currentAddr.vol)} · СТРАНИЦА ${currentAddr.page} ИЗ ${LIMITS.pages}`;
 
-  if (currentHl.pos >= 0 && currentHl.len > 0) {
-    el.ptext.innerHTML = renderPageHtml(rawText, currentHl.pos, currentHl.len);
+  if (currentHl.pos >= 0 && currentHl.len > 0 || currentOracleMatches.length > 0) {
+    el.ptext.innerHTML = renderPageHtml(rawText, {
+      hlPos: currentHl.pos,
+      hlLen: currentHl.len,
+      oracleMatches: currentOracleMatches,
+    });
   } else {
     el.ptext.textContent = formatLines(rawText);
   }
@@ -546,6 +741,7 @@ function showPage(addr, rawText, { hlPos = -1, hlLen = 0, syncHash = true, anima
   el.pcnt.textContent = `${currentAddr.page} / ${LIMITS.pages}`;
 
   syncBookmarkButtons();
+  renderOracleBars();
   if (el.readerModal && !el.readerModal.hidden) {
     syncReaderModal();
   }
@@ -721,6 +917,24 @@ el.cpLinkBtn.addEventListener('click', () => {
 el.folioLinkBtn.addEventListener('click', () => {
   const url = buildShareUrl(currentAddr, currentHl.pos, currentHl.len);
   copyText(url, 'Ссылка на страницу скопирована');
+});
+
+el.oracleBtn.addEventListener('click', toggleOracle);
+el.readerOracleBtn.addEventListener('click', toggleOracle);
+el.oracleHuntBtn.addEventListener('click', huntRareOracleWord);
+
+el.oracleWords.addEventListener('click', (e) => {
+  const chip = e.target.closest('.oracle-chip');
+  if (!chip) return;
+  const idx = Number.parseInt(chip.dataset.oidx, 10);
+  if (Number.isFinite(idx)) focusOracleWord(el.ptext, idx);
+});
+
+el.readerOracleBar.addEventListener('click', (e) => {
+  const chip = e.target.closest('.oracle-chip');
+  if (!chip) return;
+  const idx = Number.parseInt(chip.dataset.oidx, 10);
+  if (Number.isFinite(idx)) focusOracleWord(el.readerText, idx);
 });
 
 el.bookmarkBtn.addEventListener('click', () => {

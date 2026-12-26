@@ -37,6 +37,10 @@
   --hud-grad: linear-gradient(180deg, transparent 0%, rgba(11, 10, 8, 0.78) 100%);
   --modal-backdrop: rgba(8, 7, 5, 0.78);
   --folio-vignette: radial-gradient(ellipse 92% 88% at 50% 50%, transparent 62%, rgba(0, 0, 0, 0.22) 100%);
+  --oracle: hsl(188, 62%, 66%);
+  --oracle-bg: hsla(188, 66%, 46%, 0.22);
+  --oracle-soft: hsla(188, 62%, 50%, 0.13);
+  --oracle-line: hsla(188, 62%, 60%, 0.65);
 }
 
 [data-theme="light"] {
@@ -75,6 +79,10 @@
   --hud-grad: linear-gradient(180deg, transparent 0%, rgba(216, 206, 184, 0.72) 100%);
   --modal-backdrop: rgba(235, 226, 208, 0.8);
   --folio-vignette: radial-gradient(ellipse 92% 88% at 50% 50%, transparent 62%, rgba(92, 64, 30, 0.085) 100%);
+  --oracle: hsl(194, 68%, 30%);
+  --oracle-bg: hsla(192, 68%, 40%, 0.16);
+  --oracle-soft: hsla(192, 62%, 38%, 0.11);
+  --oracle-line: hsla(194, 68%, 32%, 0.6);
 }
 
 :root {
@@ -966,6 +974,141 @@ mark.hl {
 
 [data-theme="light"] mark.hl {
   color: var(--ink);
+}
+
+/* --- Режим «Оракул» (ляпис-лазурь) --- */
+.oracle-btn.active {
+  color: var(--oracle);
+  background: var(--oracle-soft);
+  border-color: var(--oracle-line);
+}
+
+mark.hl-oracle {
+  background: var(--oracle-bg);
+  color: var(--oracle);
+  border-radius: 2px;
+  padding: 0;
+  box-shadow: 0 1px 0 var(--oracle-line);
+  transition: background-color 200ms var(--ease), box-shadow 200ms var(--ease);
+}
+
+[data-theme="light"] mark.hl-oracle {
+  color: var(--oracle);
+}
+
+mark.hl-oracle.oracle-focus {
+  animation: oraclePulse 900ms var(--ease);
+}
+
+@keyframes oraclePulse {
+  0% {
+    background: var(--oracle-line);
+    color: var(--ink-inv);
+    box-shadow: 0 0 0 4px var(--oracle-soft), 0 0 14px var(--oracle-line);
+  }
+  100% {
+    background: var(--oracle-bg);
+    color: var(--oracle);
+    box-shadow: 0 1px 0 var(--oracle-line);
+  }
+}
+
+.oracle-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.78rem 1.75rem;
+  background: var(--bg-elev);
+  border-bottom: 1px solid var(--rule);
+}
+
+.oracle-bar[hidden],
+.reader-oracle-bar[hidden] {
+  display: none;
+}
+
+.oracle-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.oracle-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.oracle-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--oracle);
+  box-shadow: 0 0 0 3px var(--oracle-soft);
+  flex-shrink: 0;
+}
+
+.oracle-summary {
+  font-family: var(--fu);
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  letter-spacing: 0.01em;
+}
+
+.oracle-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.oracle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.22rem 0.58rem;
+  border-radius: 999px;
+  border: 1px solid var(--oracle-line);
+  background: var(--oracle-soft);
+  font-family: var(--fm);
+  font-size: 0.74rem;
+  color: var(--oracle);
+  cursor: pointer;
+  transition: background-color var(--tr), border-color var(--tr), transform var(--tr);
+}
+
+.oracle-chip:hover {
+  background: var(--oracle-bg);
+  transform: translateY(-1px);
+}
+
+.oracle-chip.rare {
+  border-color: var(--brass);
+  box-shadow: 0 0 0 1px var(--brass-soft);
+}
+
+.oracle-chip.rare::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--brass);
+}
+
+.reader-oracle-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.38rem 0.48rem;
+  padding: 0.58rem 1.35rem;
+  background: var(--bg-elev);
+  border-bottom: 1px solid var(--rule);
+  max-height: 5.5rem;
+  overflow-y: auto;
 }
 
 .folio-ftr {
