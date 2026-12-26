@@ -209,12 +209,105 @@ function makeArchSignTexture(text) {
   return tex;
 }
 
+function makeFloorMosaicTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#241f19';
+  ctx.fillRect(0, 0, 512, 512);
+
+  const rnd = mulberry32(1948);
+  // Лёгкая зернистость каменных плит
+  for (let i = 0; i < 6500; i++) {
+    const x = rnd() * 512;
+    const y = rnd() * 512;
+    const v = 26 + Math.floor(rnd() * 24);
+    ctx.fillStyle = `rgba(${v + 8}, ${v + 4}, ${v - 2}, ${0.06 + rnd() * 0.1})`;
+    ctx.fillRect(x, y, 2 + rnd() * 5, 2 + rnd() * 5);
+  }
+
+  // Шестиугольная каменная мозаика с тонкой латунной инкрустацией
+  const r = 64;
+  const h = r * Math.sqrt(3);
+  ctx.lineWidth = 2;
+  for (let row = -1; row < 512 / h + 2; row++) {
+    for (let col = -1; col < 512 / (r * 1.5) + 2; col++) {
+      const cx = col * r * 1.5;
+      const cy = row * h + (col % 2 === 0 ? 0 : h / 2);
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const ang = (i * Math.PI) / 3;
+        const px = cx + Math.cos(ang) * r;
+        const py = cy + Math.sin(ang) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.36)';
+      ctx.stroke();
+
+      // Внутренняя латунная жилка
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const ang = (i * Math.PI) / 3;
+        const px = cx + Math.cos(ang) * (r - 6);
+        const py = cy + Math.sin(ang) * (r - 6);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(194, 158, 84, 0.24)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
+      // Крошечная латунная звезда-розетка в центре плиты
+      ctx.fillStyle = 'rgba(200, 164, 92, 0.2)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 2;
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(0.24, 0.24);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeGlowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255, 228, 168, 0.92)');
+  grad.addColorStop(0.28, 'rgba(240, 192, 104, 0.44)');
+  grad.addColorStop(0.62, 'rgba(200, 148, 66, 0.12)');
+  grad.addColorStop(1, 'rgba(200, 148, 66, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 // --- Создание 3D-галереи ---
 
 export function createGallery3D(containerEl, callbacks = {}) {
   if (!containerEl) return null;
 
-  const { onSelectBook, onNavigate, onWalkHall, onHoverBook } = callbacks;
+  const {
+    onSelectBook,
+    onNavigate,
+    onWalkHall,
+    onHoverBook,
+    onHoverInfo,
+    onCameraRotate,
+  } = callbacks;
 
   let renderer;
   try {
@@ -263,15 +356,23 @@ export function createGallery3D(containerEl, callbacks = {}) {
   warmFillS.position.set(0, 4.3, APOTHEM * 0.95);
   scene.add(warmFillS);
 
-  // Общие текстуры и материалы
+  // Общие текстуры и материалы (переиспользуются во всех залах)
   const stoneTex = makeStoneTexture();
+  const floorMosaicTex = makeFloorMosaicTexture();
   const woodTex = makeWoodTexture();
   const spineTex = makeSpineTexture();
+  const glowTex = makeGlowTexture();
 
   const stoneMat = new THREE.MeshStandardMaterial({
     map: stoneTex,
     roughness: 0.92,
     metalness: 0.04,
+  });
+
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: floorMosaicTex,
+    roughness: 0.78,
+    metalness: 0.14,
   });
 
   const darkWallMat = new THREE.MeshStandardMaterial({
@@ -292,9 +393,33 @@ export function createGallery3D(containerEl, callbacks = {}) {
     metalness: 0.76,
   });
 
+  const bgBooksMatA = new THREE.MeshStandardMaterial({ color: 0x3b281c, roughness: 0.9 });
+  const bgBooksMatB = new THREE.MeshStandardMaterial({ color: 0x2a241d, roughness: 0.9 });
+
   const lampGlassMat = new THREE.MeshBasicMaterial({
     color: 0xffd78e,
   });
+
+  const glowSpriteMat = new THREE.SpriteMaterial({
+    map: glowTex,
+    color: 0xffd280,
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  const lightConeMat = new THREE.MeshBasicMaterial({
+    color: 0xffd280,
+    transparent: true,
+    opacity: 0.032,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  const shaftMat = new THREE.MeshBasicMaterial({ color: 0x050403, side: THREE.BackSide });
+  const stairStepGeo = new THREE.BoxGeometry(0.92, 0.06, 0.32);
 
   const bookMat = new THREE.MeshStandardMaterial({
     map: spineTex,
@@ -330,7 +455,7 @@ export function createGallery3D(containerEl, callbacks = {}) {
     floorShape.holes.push(shaftHole);
 
     const floorGeo = new THREE.ShapeGeometry(floorShape);
-    const floorMesh = new THREE.Mesh(floorGeo, stoneMat);
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
     floorMesh.rotation.x = -Math.PI / 2;
     g.add(floorMesh);
 
@@ -341,7 +466,6 @@ export function createGallery3D(containerEl, callbacks = {}) {
     g.add(ceilMesh);
 
     // Глубина центральной шахты (строго ниже пола и выше потолка, не перекрывая зал)
-    const shaftMat = new THREE.MeshBasicMaterial({ color: 0x050403, side: THREE.BackSide });
     const shaftGeo = new THREE.CylinderGeometry(1.16, 1.16, 10, 6, 1, true);
 
     const lowerShaft = new THREE.Mesh(shaftGeo, shaftMat);
@@ -353,6 +477,25 @@ export function createGallery3D(containerEl, callbacks = {}) {
     upperShaft.rotation.y = Math.PI / 6;
     upperShaft.position.y = HALL_HEIGHT + 5;
     g.add(upperShaft);
+
+    // Винтовая лестница в пролётах шахты (видна над головой и под перилами в главном зале)
+    if (isMainHall) {
+      const colGeo = new THREE.CylinderGeometry(0.11, 0.11, 6.4, 8);
+      for (const [startY, dirY] of [[-0.2, -1], [HALL_HEIGHT + 0.2, 1]]) {
+        const col = new THREE.Mesh(colGeo, brassMat);
+        col.position.y = startY + dirY * 3.1;
+        g.add(col);
+
+        const steps = 16;
+        for (let s = 0; s < steps; s++) {
+          const ang = s * 0.42 * dirY;
+          const step = new THREE.Mesh(stairStepGeo, s % 2 === 0 ? woodMat : stoneMat);
+          step.position.set(Math.cos(ang) * 0.56, startY + dirY * (s * 0.36), Math.sin(ang) * 0.56);
+          step.rotation.y = -ang;
+          g.add(step);
+        }
+      }
+    }
 
     // Латунный бортик вокруг центральной шахты
     const railRing = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.035, 8, 6), brassMat);
@@ -401,10 +544,19 @@ export function createGallery3D(containerEl, callbacks = {}) {
       lintel.position.set(0, HALL_HEIGHT - 1.175, 0);
       archG.add(lintel);
 
-      // Латунная дуга арки
+      // Латунная дуга арки и замковый камень
       const archRim = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.055, 8, 28, Math.PI), brassMat);
       archRim.position.set(0, 3.55, 0.24);
       archG.add(archRim);
+
+      const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.62), stoneMat);
+      keystone.position.set(0, 5.06, 0.04);
+      archG.add(keystone);
+
+      const medallion = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 6), brassMat);
+      medallion.rotation.x = Math.PI / 2;
+      medallion.position.set(0, 5.06, 0.34);
+      archG.add(medallion);
 
       // Колонны-стойки под аркой
       for (const sx of [-1, 1]) {
@@ -418,7 +570,7 @@ export function createGallery3D(containerEl, callbacks = {}) {
         const signTex = makeArchSignTexture(dir === -1 ? '↑ СЕВЕРНЫЙ ЗАЛ' : '↓ ЮЖНЫЙ ЗАЛ');
         const signMat = new THREE.MeshBasicMaterial({ map: signTex, transparent: true });
         const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.5), signMat);
-        sign.position.set(0, 5.45, 0.28);
+        sign.position.set(0, 5.62, 0.29);
         archG.add(sign);
       }
 
@@ -455,12 +607,12 @@ export function createGallery3D(containerEl, callbacks = {}) {
       topPlank.position.set(0, shelfYs[SHELVES - 1] + 0.92, 0.1);
       wg.add(topPlank);
 
-      // Декоративные корешки-блоки в дальних (фоновых) залах для глубины
+      // Декоративные корешки-блоки в дальних (фоновых) залах (общие материалы)
       if (!isMainHall) {
         for (let s = 0; s < SHELVES; s++) {
           const fakeRow = new THREE.Mesh(
             new THREE.BoxGeometry(SIDE - 0.65, 0.62, 0.24),
-            new THREE.MeshStandardMaterial({ color: s % 2 === 0 ? 0x3b281c : 0x2a241d, roughness: 0.9 })
+            s % 2 === 0 ? bgBooksMatA : bgBooksMatB
           );
           fakeRow.position.set(0, shelfYs[s] + 0.32, 0.04);
           wg.add(fakeRow);
@@ -478,7 +630,7 @@ export function createGallery3D(containerEl, callbacks = {}) {
       g.add(wg);
     }
 
-    // Подвесные сферические лампы
+    // Подвесные сферические лампы с мягкими световыми ореолами
     const lampCoords = [
       [0, 5.25, 0],
       [-2.1, 4.4, -2.1],
@@ -497,6 +649,19 @@ export function createGallery3D(containerEl, callbacks = {}) {
       const orb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), lampGlassMat);
       orb.position.set(lx, ly, lz);
       g.add(orb);
+
+      const halo = new THREE.Sprite(glowSpriteMat);
+      halo.position.set(lx, ly, lz);
+      const haloScale = isMainHall ? (lx === 0 ? 1.65 : 1.35) : 1.15;
+      halo.scale.set(haloScale, haloScale, 1);
+      g.add(halo);
+    }
+
+    // Лёгкая конусная дымка света под центральной лампой главного зала
+    if (isMainHall) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(2.65, 5.1, 24, 1, true), lightConeMat);
+      cone.position.set(0, 2.7, 0);
+      g.add(cone);
     }
 
     return g;
@@ -691,8 +856,16 @@ export function createGallery3D(containerEl, callbacks = {}) {
     return -1;
   }
 
+  let inputBlocked = false;
+  let lastReportedYaw = NaN;
+
+  function emitHoverClear() {
+    onHoverBook?.(null);
+    onHoverInfo?.(null);
+  }
+
   function updateHover(e) {
-    if (isDragging || flight) return;
+    if (isDragging || flight || inputBlocked) return;
     const nextBook = pickBookAtEvent(e);
     let nextPortal = null;
     if (nextBook < 0) {
@@ -707,15 +880,31 @@ export function createGallery3D(containerEl, callbacks = {}) {
       hoveredBookIdx = nextBook;
       refreshBookColor(prev);
       refreshBookColor(hoveredBookIdx);
-      if (typeof onHoverBook === 'function') {
-        onHoverBook(hoveredBookIdx >= 0 ? indexToBook(hoveredBookIdx) : null);
-      }
+      onHoverBook?.(hoveredBookIdx >= 0 ? indexToBook(hoveredBookIdx) : null);
     }
 
     if (nextPortal !== hoveredPortal) {
       if (hoveredPortal) hoveredPortal.material.opacity = 0;
       hoveredPortal = nextPortal;
       if (hoveredPortal) hoveredPortal.material.opacity = 0.08;
+    }
+
+    if (hoveredBookIdx >= 0) {
+      onHoverInfo?.({
+        type: 'book',
+        ...indexToBook(hoveredBookIdx),
+        clientX: e.clientX,
+        clientY: e.clientY,
+      });
+    } else if (hoveredPortal) {
+      onHoverInfo?.({
+        type: 'portal',
+        direction: hoveredPortal.userData.portal,
+        clientX: e.clientX,
+        clientY: e.clientY,
+      });
+    } else {
+      onHoverInfo?.(null);
     }
 
     renderer.domElement.style.cursor =
@@ -733,6 +922,7 @@ export function createGallery3D(containerEl, callbacks = {}) {
   dom.addEventListener('contextmenu', (e) => e.preventDefault());
 
   dom.addEventListener('pointerdown', (e) => {
+    if (inputBlocked) return;
     if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
     isPointerDown = true;
     didDrag = false;
@@ -755,6 +945,7 @@ export function createGallery3D(containerEl, callbacks = {}) {
   });
 
   dom.addEventListener('pointermove', (e) => {
+    if (inputBlocked) return;
     if (isPointerDown) {
       const dx = e.clientX - dragLastX;
       const dy = e.clientY - dragLastY;
@@ -766,6 +957,7 @@ export function createGallery3D(containerEl, callbacks = {}) {
         didDrag = true;
         isDragging = true;
         dom.style.cursor = 'grabbing';
+        onHoverInfo?.(null);
       }
       if (isDragging) {
         dragMoved += Math.abs(dx) + Math.abs(dy);
@@ -791,7 +983,7 @@ export function createGallery3D(containerEl, callbacks = {}) {
     dom.releasePointerCapture?.(e.pointerId);
 
     // Если это клик ЛКМ (не перетаскивание и не ПКМ) — открываем книгу или арку
-    if (btn === 0 && !wasDrag && !flight) {
+    if (btn === 0 && !wasDrag && !flight && !inputBlocked) {
       let idx = pickBookAtEvent(e);
       if (idx < 0) idx = fallbackIdx;
       if (idx >= 0) {
@@ -803,6 +995,7 @@ export function createGallery3D(containerEl, callbacks = {}) {
         bookPullCurrent[idx] = Math.max(bookPullCurrent[idx], 0.14);
         updateBookInstanceMatrix(idx, bookPullCurrent[idx]);
         bookMesh.instanceMatrix.needsUpdate = true;
+        onHoverInfo?.(null);
         onSelectBook?.(info);
         return;
       }
@@ -811,6 +1004,7 @@ export function createGallery3D(containerEl, callbacks = {}) {
       raycaster.setFromCamera(pointer, camera);
       const portalHits = raycaster.intersectObjects([northPortal, southPortal], false);
       if (portalHits.length > 0 && portalHits[0].distance < MAX_PICK_DISTANCE) {
+        onHoverInfo?.(null);
         onNavigate?.(portalHits[0].object.userData.portal);
       }
     }
@@ -823,6 +1017,7 @@ export function createGallery3D(containerEl, callbacks = {}) {
     downBookIdx = -1;
     dom.style.cursor = 'grab';
     dom.releasePointerCapture?.(e.pointerId);
+    onHoverInfo?.(null);
   });
 
   dom.addEventListener('pointerleave', () => {
@@ -830,12 +1025,12 @@ export function createGallery3D(containerEl, callbacks = {}) {
       const prev = hoveredBookIdx;
       hoveredBookIdx = -1;
       refreshBookColor(prev);
-      onHoverBook?.(null);
     }
     if (hoveredPortal) {
       hoveredPortal.material.opacity = 0;
       hoveredPortal = null;
     }
+    emitHoverClear();
   });
 
   // --- Клавиатурное перемещение (WASD / ЦФЫВ + Q/E обзор + Shift/Ctrl этажи) ---
@@ -864,7 +1059,7 @@ export function createGallery3D(containerEl, callbacks = {}) {
   }
 
   function handleKeyDown(e) {
-    if (isPaused || !isVisible || isEditableTarget(e.target)) return;
+    if (isPaused || !isVisible || inputBlocked || isEditableTarget(e.target)) return;
 
     if (e.code === 'ControlLeft') {
       if (!e.repeat) {
@@ -898,7 +1093,7 @@ export function createGallery3D(containerEl, callbacks = {}) {
     }
 
     if (e.code === 'ControlLeft') {
-      if (ctrlLeftDown && !ctrlComboUsed && !flight && !isPaused && isVisible && !isEditableTarget(e.target)) {
+      if (ctrlLeftDown && !ctrlComboUsed && !flight && !isPaused && isVisible && !inputBlocked && !isEditableTarget(e.target)) {
         onNavigate?.('down');
       }
       ctrlLeftDown = false;
@@ -1067,6 +1262,8 @@ export function createGallery3D(containerEl, callbacks = {}) {
       warmFillS.intensity = 12;
       dustMat.color.setHex(0x8c6828);
       dustMat.opacity = 0.4;
+      glowSpriteMat.opacity = 0.34;
+      lightConeMat.opacity = 0.014;
       renderer.toneMappingExposure = 1.08;
     } else {
       baseLampIntensity = 34;
@@ -1082,6 +1279,8 @@ export function createGallery3D(containerEl, callbacks = {}) {
       warmFillS.intensity = 18;
       dustMat.color.setHex(0xe6c882);
       dustMat.opacity = 0.55;
+      glowSpriteMat.opacity = 0.72;
+      lightConeMat.opacity = 0.032;
       renderer.toneMappingExposure = 1.25;
     }
     renderer.render(scene, camera);
@@ -1102,6 +1301,8 @@ export function createGallery3D(containerEl, callbacks = {}) {
   resize();
   camera.rotation.y = camYaw;
   camera.rotation.x = camPitch;
+  lastReportedYaw = camYaw;
+  onCameraRotate?.(camYaw);
   renderer.render(scene, camera);
 
   const io = new IntersectionObserver(
@@ -1280,6 +1481,11 @@ export function createGallery3D(containerEl, callbacks = {}) {
     camera.rotation.y = camYaw;
     camera.rotation.x = camPitch;
 
+    if (Math.abs(camYaw - lastReportedYaw) > 0.005) {
+      lastReportedYaw = camYaw;
+      onCameraRotate?.(camYaw);
+    }
+
     // Плавное выдвижение выбранной и наведённой книги
     let dirtyBooks = false;
     for (let i = 0; i < TOTAL_BOOKS; i++) {
@@ -1305,6 +1511,17 @@ export function createGallery3D(containerEl, callbacks = {}) {
     lookAtWall,
     setHexVisual,
     setTheme,
+    setInputBlocked(val) {
+      inputBlocked = Boolean(val);
+      if (inputBlocked) {
+        clearPressedKeys();
+        isPointerDown = false;
+        isDragging = false;
+        didDrag = false;
+        downBookIdx = -1;
+        onHoverInfo?.(null);
+      }
+    },
     setPaused(val) {
       isPaused = Boolean(val);
       if (isPaused) clearPressedKeys();

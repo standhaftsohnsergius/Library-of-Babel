@@ -19,25 +19,45 @@ import { createGallery3D } from './gallery-3d.js';
 const ROMAN = ['', 'I', 'II', 'III', 'IV'];
 const DEFAULT_ADDR = { hex: 'borges', wall: 1, shelf: 1, vol: 1, page: 1 };
 const DEFAULT_HINT = 'WASD — ходьба · Q/E или мышь — обзор · Shift/Ctrl — этажи';
+const BOOKMARKS_KEY = 'babel-bookmarks';
 
 const el = {
   themeBtn: document.getElementById('theme-btn'),
   audioBtn: document.getElementById('audio-btn'),
   audioVol: document.getElementById('audio-vol'),
   gallerySection: document.getElementById('gallery-section'),
+  galleryBody: document.getElementById('gallery-body'),
   galleryViewport: document.getElementById('gallery-viewport'),
   galleryBadge: document.getElementById('gallery-hall-badge'),
   galleryHover: document.getElementById('gallery-hover-info'),
   galleryToggleBtn: document.getElementById('gallery-toggle-btn'),
   galleryFsBtn: document.getElementById('gallery-fs-btn'),
+  compassFov: document.getElementById('compass-fov'),
+  bookTooltip: document.getElementById('book-tooltip'),
+  readerModal: document.getElementById('reader-modal'),
+  readerTitle: document.getElementById('reader-title'),
+  readerSub: document.getElementById('reader-sub'),
+  readerBmBtn: document.getElementById('reader-bm-btn'),
+  readerCpBtn: document.getElementById('reader-cp-btn'),
+  readerCloseBtn: document.getElementById('reader-close-btn'),
+  readerText: document.getElementById('reader-text'),
+  readerPrevBtn: document.getElementById('reader-prev-btn'),
+  readerPcnt: document.getElementById('reader-pcnt'),
+  readerNextBtn: document.getElementById('reader-next-btn'),
+  readerToFolioBtn: document.getElementById('reader-to-folio-btn'),
   navNorth: document.getElementById('nav-north'),
   navSouth: document.getElementById('nav-south'),
   navUp: document.getElementById('nav-up'),
   navDown: document.getElementById('nav-down'),
   tabSearch: document.getElementById('tab-search'),
   tabCoords: document.getElementById('tab-coords'),
+  tabBookmarks: document.getElementById('tab-bookmarks'),
   panelSearch: document.getElementById('panel-search'),
   panelCoords: document.getElementById('panel-coords'),
+  panelBookmarks: document.getElementById('panel-bookmarks'),
+  bmCount: document.getElementById('bm-count'),
+  bookmarksEmpty: document.getElementById('bookmarks-empty'),
+  bookmarksList: document.getElementById('bookmarks-list'),
   hex: document.getElementById('ih'),
   hexLen: document.getElementById('hex-len'),
   hexCaption: document.getElementById('hex-caption'),
@@ -50,6 +70,12 @@ const el = {
   rndCBtn: document.getElementById('rnd-c-btn'),
   cpAddrBtn: document.getElementById('cp-addr-btn'),
   cpLinkBtn: document.getElementById('cp-link-btn'),
+  bookmarkBtn: document.getElementById('bookmark-btn'),
+  readingModeBtn: document.getElementById('reading-mode-btn'),
+  bmSaveBar: document.getElementById('bm-save-bar'),
+  bmLabelInp: document.getElementById('bm-label-inp'),
+  bmSaveConfirm: document.getElementById('bm-save-confirm'),
+  bmSaveCancel: document.getElementById('bm-save-cancel'),
   folioLinkBtn: document.getElementById('folio-link-btn'),
   cpTxtBtn: document.getElementById('cp-txt-btn'),
   dlBtn: document.getElementById('dl-btn'),
@@ -57,6 +83,7 @@ const el = {
   nextBtn: document.getElementById('next-btn'),
   psec: document.getElementById('psec'),
   padr: document.getElementById('padr'),
+  folioRunning: document.getElementById('folio-running'),
   gutter: document.getElementById('folio-gutter'),
   ptext: document.getElementById('ptext'),
   pstat: document.getElementById('pstat'),
@@ -75,6 +102,15 @@ let currentAddr = clampAddress(DEFAULT_ADDR);
 let currentText = '';
 let currentHl = { pos: -1, len: 0 };
 let searchMode = 'noise';
+let readerInFullscreen = false;
+
+let bookmarks = [];
+try {
+  const rawBm = JSON.parse(localStorage.getItem(BOOKMARKS_KEY) || '[]');
+  if (Array.isArray(rawBm)) bookmarks = rawBm;
+} catch {
+  bookmarks = [];
+}
 
 let savedVol = 0.55;
 try {
@@ -87,10 +123,29 @@ const audio = createBabelAudio({ volume: savedVol });
 let gallery = null;
 
 function esc(str) {
-  return str
+  return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+}
+
+function toRoman(num) {
+  let n = Math.max(1, Number.parseInt(num, 10) || 1);
+  const table = [
+    [10, 'X'],
+    [9, 'IX'],
+    [5, 'V'],
+    [4, 'IV'],
+    [1, 'I'],
+  ];
+  let out = '';
+  for (const [val, sym] of table) {
+    while (n >= val) {
+      out += sym;
+      n -= val;
+    }
+  }
+  return out;
 }
 
 function pluralChars(n) {
@@ -153,31 +208,34 @@ el.themeBtn.addEventListener('click', () => {
 });
 
 // --- Переключение вкладок ---
+const TAB_CONFIG = [
+  { name: 'search', tab: el.tabSearch, panel: el.panelSearch },
+  { name: 'coords', tab: el.tabCoords, panel: el.panelCoords },
+  { name: 'bookmarks', tab: el.tabBookmarks, panel: el.panelBookmarks },
+];
+
 function setActiveTab(tabName, { focus = false } = {}) {
-  const isCoords = tabName === 'coords';
-  el.tabSearch.classList.toggle('active', !isCoords);
-  el.tabSearch.setAttribute('aria-selected', String(!isCoords));
-  el.tabSearch.tabIndex = isCoords ? -1 : 0;
-  el.panelSearch.hidden = isCoords;
-
-  el.tabCoords.classList.toggle('active', isCoords);
-  el.tabCoords.setAttribute('aria-selected', String(isCoords));
-  el.tabCoords.tabIndex = isCoords ? 0 : -1;
-  el.panelCoords.hidden = !isCoords;
-
+  const target = TAB_CONFIG.find((t) => t.name === tabName) || TAB_CONFIG[0];
+  TAB_CONFIG.forEach(({ name, tab, panel }) => {
+    const active = name === target.name;
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    panel.hidden = !active;
+  });
   if (focus) {
-    (isCoords ? el.tabCoords : el.tabSearch).focus();
+    target.tab.focus();
   }
 }
 
-el.tabSearch.addEventListener('click', () => setActiveTab('search'));
-el.tabCoords.addEventListener('click', () => setActiveTab('coords'));
-
-[el.tabSearch, el.tabCoords].forEach((tab) => {
+TAB_CONFIG.forEach(({ name, tab }, idx) => {
+  tab.addEventListener('click', () => setActiveTab(name));
   tab.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
-      setActiveTab(tab === el.tabSearch ? 'coords' : 'search', { focus: true });
+      const delta = e.key === 'ArrowRight' ? 1 : -1;
+      const next = TAB_CONFIG[(idx + delta + TAB_CONFIG.length) % TAB_CONFIG.length];
+      setActiveTab(next.name, { focus: true });
     }
   });
 });
@@ -317,9 +375,152 @@ function animatePageTurn() {
   el.ptext.classList.add('page-enter');
 }
 
+function addressKey(addr) {
+  return `${addr.hex}|${addr.wall}|${addr.shelf}|${addr.vol}|${addr.page}`;
+}
+
+function saveBookmarks() {
+  try {
+    localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bookmarks));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function findBookmarkIndex(addr) {
+  const key = addressKey(addr);
+  return bookmarks.findIndex((b) => addressKey(b) === key);
+}
+
+function syncBookmarkButtons() {
+  const saved = findBookmarkIndex(currentAddr) >= 0;
+  const label = saved ? 'Убрать из закладок' : 'Добавить в закладки';
+  [el.bookmarkBtn, el.readerBmBtn].forEach((btn) => {
+    if (!btn) return;
+    btn.classList.toggle('saved', saved);
+    btn.setAttribute('aria-pressed', String(saved));
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+  });
+}
+
+function defaultBookmarkLabel() {
+  if (currentHl.len > 0 && currentHl.pos >= 0) {
+    const snippet = currentText
+      .slice(currentHl.pos, currentHl.pos + currentHl.len)
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (snippet) {
+      return snippet.length > 48 ? `${snippet.slice(0, 47)}…` : snippet;
+    }
+  }
+  return `Том ${toRoman(currentAddr.vol)} · Стр. ${currentAddr.page}`;
+}
+
+function addBookmark(labelText) {
+  const cleanLabel = (labelText || '').trim() || defaultBookmarkLabel();
+  const existingIdx = findBookmarkIndex(currentAddr);
+  if (existingIdx >= 0) {
+    bookmarks[existingIdx] = {
+      ...bookmarks[existingIdx],
+      label: cleanLabel,
+      hlPos: currentHl.pos,
+      hlLen: currentHl.len,
+    };
+  } else {
+    bookmarks.unshift({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      label: cleanLabel,
+      hex: currentAddr.hex,
+      wall: currentAddr.wall,
+      shelf: currentAddr.shelf,
+      vol: currentAddr.vol,
+      page: currentAddr.page,
+      hlPos: currentHl.pos,
+      hlLen: currentHl.len,
+      createdAt: Date.now(),
+    });
+  }
+  saveBookmarks();
+  renderBookmarks();
+  syncBookmarkButtons();
+}
+
+function removeBookmarkByIndex(idx) {
+  if (idx < 0 || idx >= bookmarks.length) return;
+  bookmarks.splice(idx, 1);
+  saveBookmarks();
+  renderBookmarks();
+  syncBookmarkButtons();
+}
+
+function renderBookmarks() {
+  if (!el.bmCount || !el.bookmarksEmpty || !el.bookmarksList) return;
+  el.bmCount.textContent = String(bookmarks.length);
+  el.bookmarksEmpty.hidden = bookmarks.length > 0;
+  el.bookmarksList.innerHTML = bookmarks
+    .map((bm, idx) => {
+      const shortHex = formatHexShort(bm.hex, 8);
+      return (
+        `<li class="bm-item" data-idx="${idx}">` +
+          `<button class="bm-open" type="button">` +
+            `<span class="bm-title">${esc(bm.label)}</span>` +
+            `<span class="bm-addr">Гекс ${esc(shortHex)} · Стена ${ROMAN[bm.wall] || bm.wall} · Полка ${bm.shelf} · Том ${toRoman(bm.vol)} · Стр. ${bm.page}</span>` +
+          `</button>` +
+          `<button class="icon-btn bm-del" type="button" aria-label="Удалить закладку" title="Удалить закладку">` +
+            `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">` +
+              `<path d="m4.5 4.5 7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>` +
+            `</svg>` +
+          `</button>` +
+        `</li>`
+      );
+    })
+    .join('');
+}
+
+function syncReaderModal() {
+  if (!el.readerModal) return;
+  el.readerTitle.textContent =
+    `Том ${toRoman(currentAddr.vol)} · Полка ${currentAddr.shelf} · Стена ${ROMAN[currentAddr.wall]} · Стр. ${currentAddr.page} из ${LIMITS.pages}`;
+  el.readerSub.textContent = `Гексагон ${formatHexShort(currentAddr.hex, 28)}`;
+  if (currentHl.pos >= 0 && currentHl.len > 0) {
+    el.readerText.innerHTML = renderPageHtml(currentText, currentHl.pos, currentHl.len);
+  } else {
+    el.readerText.textContent = formatLines(currentText);
+  }
+  el.readerPcnt.textContent = `${currentAddr.page} / ${LIMITS.pages}`;
+  syncBookmarkButtons();
+}
+
+function openReaderModal({ inFullscreen = false } = {}) {
+  readerInFullscreen = inFullscreen;
+  if (inFullscreen) {
+    el.galleryBody.appendChild(el.readerModal);
+    el.readerModal.classList.remove('modal-fixed');
+    document.body.style.overflow = '';
+  } else {
+    document.body.appendChild(el.readerModal);
+    el.readerModal.classList.add('modal-fixed');
+    document.body.style.overflow = 'hidden';
+  }
+  el.readerToFolioBtn.hidden = !inFullscreen;
+  el.bookTooltip.hidden = true;
+  syncReaderModal();
+  el.readerModal.hidden = false;
+  gallery?.setInputBlocked(true);
+}
+
+function closeReaderModal() {
+  if (!el.readerModal || el.readerModal.hidden) return;
+  el.readerModal.hidden = true;
+  document.body.style.overflow = '';
+  gallery?.setInputBlocked(false);
+}
+
 function showPage(addr, rawText, { hlPos = -1, hlLen = 0, syncHash = true, animate = true } = {}) {
   currentAddr = clampAddress(addr);
   currentText = rawText;
+  currentHl = hlPos >= 0 && hlLen > 0 ? { pos: hlPos, len: hlLen } : { pos: -1, len: 0 };
 
   const shortHex = formatHexShort(currentAddr.hex, 8);
   el.padr.innerHTML =
@@ -329,9 +530,10 @@ function showPage(addr, rawText, { hlPos = -1, hlLen = 0, syncHash = true, anima
     `Том <span>${currentAddr.vol}</span> &middot; ` +
     `Стр. <span>${currentAddr.page}</span>`;
   el.padr.title = `Гексагон: ${currentAddr.hex} — нажмите, чтобы открыть в координатах`;
+  el.folioRunning.textContent = `ТОМ ${toRoman(currentAddr.vol)} · СТРАНИЦА ${currentAddr.page} ИЗ ${LIMITS.pages}`;
 
-  if (hlPos >= 0 && hlLen > 0) {
-    el.ptext.innerHTML = renderPageHtml(rawText, hlPos, hlLen);
+  if (currentHl.pos >= 0 && currentHl.len > 0) {
+    el.ptext.innerHTML = renderPageHtml(rawText, currentHl.pos, currentHl.len);
   } else {
     el.ptext.textContent = formatLines(rawText);
   }
@@ -343,8 +545,13 @@ function showPage(addr, rawText, { hlPos = -1, hlLen = 0, syncHash = true, anima
   el.pstat.textContent = `${PAGE_LEN} знаков · ${nonSpace} символов · ${spaces} пробелов · ${BASE} в алфавите`;
   el.pcnt.textContent = `${currentAddr.page} / ${LIMITS.pages}`;
 
+  syncBookmarkButtons();
+  if (el.readerModal && !el.readerModal.hidden) {
+    syncReaderModal();
+  }
+
   if (syncHash) {
-    const hash = buildHash(currentAddr, hlPos, hlLen);
+    const hash = buildHash(currentAddr, currentHl.pos, currentHl.len);
     if (window.location.hash !== hash) {
       history.replaceState(null, '', hash);
     }
@@ -512,14 +719,104 @@ el.cpLinkBtn.addEventListener('click', () => {
 });
 
 el.folioLinkBtn.addEventListener('click', () => {
-  const url = el.sres.dataset.shareUrl && window.location.hash.includes('hl=')
-    ? el.sres.dataset.shareUrl
-    : buildShareUrl(currentAddr);
+  const url = buildShareUrl(currentAddr, currentHl.pos, currentHl.len);
   copyText(url, 'Ссылка на страницу скопирована');
 });
 
+el.bookmarkBtn.addEventListener('click', () => {
+  const existingIdx = findBookmarkIndex(currentAddr);
+  if (existingIdx >= 0) {
+    removeBookmarkByIndex(existingIdx);
+    toast('Закладка удалена');
+    return;
+  }
+  el.bmSaveBar.hidden = false;
+  el.bmLabelInp.value = defaultBookmarkLabel();
+  el.bmLabelInp.focus();
+  el.bmLabelInp.select();
+});
+
+el.bmSaveConfirm.addEventListener('click', () => {
+  addBookmark(el.bmLabelInp.value);
+  el.bmSaveBar.hidden = true;
+  toast('Страница добавлена в закладки');
+});
+
+el.bmSaveCancel.addEventListener('click', () => {
+  el.bmSaveBar.hidden = true;
+});
+
+el.bmLabelInp.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    el.bmSaveConfirm.click();
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    el.bmSaveBar.hidden = true;
+  }
+});
+
+el.bookmarksList.addEventListener('click', (e) => {
+  const item = e.target.closest('.bm-item');
+  if (!item) return;
+  const idx = Number.parseInt(item.dataset.idx, 10);
+  if (!Number.isFinite(idx) || idx < 0 || idx >= bookmarks.length) return;
+
+  if (e.target.closest('.bm-del')) {
+    removeBookmarkByIndex(idx);
+    toast('Закладка удалена');
+    return;
+  }
+
+  if (e.target.closest('.bm-open')) {
+    const bm = bookmarks[idx];
+    closeReaderModal();
+    audio.playHallGlide('north');
+    openAddress(bm, {
+      hlPos: Number.isFinite(bm.hlPos) ? bm.hlPos : -1,
+      hlLen: Number.isFinite(bm.hlLen) ? bm.hlLen : 0,
+    });
+    gallery?.flyToSearchTarget(bm);
+    if (el.gallerySection && !el.gallerySection.classList.contains('collapsed')) {
+      el.gallerySection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else {
+      scrollToPage();
+    }
+  }
+});
+
+el.readingModeBtn.addEventListener('click', () => {
+  openReaderModal({ inFullscreen: false });
+});
+
+el.readerCloseBtn.addEventListener('click', closeReaderModal);
+el.readerModal.addEventListener('click', (e) => {
+  if (e.target === el.readerModal) closeReaderModal();
+});
+el.readerPrevBtn.addEventListener('click', () => el.prevBtn.click());
+el.readerNextBtn.addEventListener('click', () => el.nextBtn.click());
+el.readerCpBtn.addEventListener('click', () => el.cpTxtBtn.click());
+el.readerBmBtn.addEventListener('click', () => {
+  const existingIdx = findBookmarkIndex(currentAddr);
+  if (existingIdx >= 0) {
+    removeBookmarkByIndex(existingIdx);
+    toast('Закладка удалена');
+  } else {
+    addBookmark(defaultBookmarkLabel());
+    toast('Страница добавлена в закладки');
+  }
+});
+el.readerToFolioBtn.addEventListener('click', () => {
+  closeReaderModal();
+  if (document.fullscreenElement) {
+    document.exitFullscreen?.().finally(() => setTimeout(scrollToPage, 120));
+  } else {
+    scrollToPage();
+  }
+});
+
 el.sCpLinkBtn.addEventListener('click', () => {
-  const url = el.sres.dataset.shareUrl || buildShareUrl(currentAddr);
+  const url = el.sres.dataset.shareUrl || buildShareUrl(currentAddr, currentHl.pos, currentHl.len);
   copyText(url, 'Ссылка на фрагмент скопирована');
 });
 
@@ -595,8 +892,20 @@ document.querySelectorAll('.ah').forEach((btn) => {
   });
 });
 
-// Навигация стрелками
+// Навигация стрелками и Escape
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (el.readerModal && !el.readerModal.hidden) {
+      e.preventDefault();
+      closeReaderModal();
+      return;
+    }
+    if (el.bmSaveBar && !el.bmSaveBar.hidden) {
+      e.preventDefault();
+      el.bmSaveBar.hidden = true;
+      return;
+    }
+  }
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
   if (e.target.getAttribute('role') === 'tab' || e.target.classList.contains('hex-wall')) return;
   if (e.key === 'ArrowLeft') el.prevBtn.click();
@@ -655,7 +964,7 @@ document.querySelectorAll('.hud-wall').forEach((btn) => {
     const w = Number.parseInt(btn.dataset.lookWall, 10) || 1;
     gallery?.lookAtWall(w);
     document.querySelectorAll('.hud-wall').forEach((b) => b.classList.toggle('active', b === btn));
-    el.galleryBadge.textContent = `Зал: ${formatHexShort(currentAddr.hex, 7)} · Стена ${ROMAN[w]}`;
+    el.galleryBadge.textContent = `Зал: ${formatHexShort(currentAddr.hex, 7)} · Обзор: Стена ${ROMAN[w]}`;
   });
 });
 
@@ -679,21 +988,31 @@ el.galleryFsBtn.addEventListener('click', () => {
 });
 
 document.addEventListener('fullscreenchange', () => {
+  const isFs = document.fullscreenElement === el.gallerySection;
+  if (isFs) {
+    el.gallerySection.appendChild(el.toasts);
+  } else {
+    document.body.appendChild(el.toasts);
+    if (!el.readerModal.hidden && readerInFullscreen) {
+      closeReaderModal();
+    }
+  }
   setTimeout(() => gallery?.resize(), 50);
 });
 
 // Инициализация
 initGutter();
+renderBookmarks();
 gallery = createGallery3D(el.galleryViewport, {
   onSelectBook({ wall, shelf, vol }) {
     audio.playPageWhisper();
     openAddress({ hex: currentAddr.hex, wall, shelf, vol, page: 1 });
-    toast(`Открыт том ${vol}, полка ${shelf}, стена ${ROMAN[wall]}`);
+    toast(`Открыт том ${toRoman(vol)}, полка ${shelf}, стена ${ROMAN[wall]}`);
     el.psec.classList.remove('folio-pulse');
     void el.psec.offsetWidth;
     el.psec.classList.add('folio-pulse');
-    if (document.fullscreenElement) {
-      document.exitFullscreen?.().finally(() => setTimeout(scrollToPage, 120));
+    if (document.fullscreenElement === el.gallerySection) {
+      openReaderModal({ inFullscreen: true });
     } else {
       scrollToPage();
     }
@@ -709,10 +1028,40 @@ gallery = createGallery3D(el.galleryViewport, {
   },
   onHoverBook(info) {
     if (info) {
-      el.galleryHover.textContent = `Стена ${ROMAN[info.wall]} · Полка ${info.shelf} · Том ${info.vol} — нажмите, чтобы открыть`;
+      el.galleryHover.textContent = `Стена ${ROMAN[info.wall]} · Полка ${info.shelf} · Том ${toRoman(info.vol)} — нажмите, чтобы открыть`;
     } else {
       el.galleryHover.textContent = DEFAULT_HINT;
     }
+  },
+  onHoverInfo(info) {
+    if (!info || !el.readerModal.hidden) {
+      el.bookTooltip.hidden = true;
+      return;
+    }
+    if (info.type === 'book') {
+      el.bookTooltip.innerHTML =
+        `<div class="bt-title">Стена ${ROMAN[info.wall]} · Полка ${info.shelf} · Том ${toRoman(info.vol)}</div>` +
+        `<div class="bt-sub">Клик ЛКМ — открыть том</div>`;
+    } else if (info.type === 'portal') {
+      const label = info.direction === 'north' ? 'Северный зал' : 'Южный зал';
+      el.bookTooltip.innerHTML =
+        `<div class="bt-title">${label}</div>` +
+        `<div class="bt-sub">Клик ЛКМ — перейти</div>`;
+    } else {
+      el.bookTooltip.hidden = true;
+      return;
+    }
+    const rect = el.galleryViewport.getBoundingClientRect();
+    const x = Math.max(8, Math.min(rect.width - 230, info.clientX - rect.left));
+    const y = Math.max(52, Math.min(rect.height - 16, info.clientY - rect.top));
+    el.bookTooltip.style.left = `${x}px`;
+    el.bookTooltip.style.top = `${y}px`;
+    el.bookTooltip.hidden = false;
+  },
+  onCameraRotate(yaw) {
+    if (!el.compassFov) return;
+    const deg = ((-yaw * 180) / Math.PI).toFixed(1);
+    el.compassFov.setAttribute('transform', `rotate(${deg} 36 36)`);
   },
 });
 
